@@ -1434,6 +1434,34 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       })
       .catch(function () { return null; });
   }
+  function pbkdf2Hex(password, salt, iters) {
+    if (!(window.crypto && window.crypto.subtle && window.TextEncoder)) return Promise.reject(new Error("no crypto"));
+    var enc = new TextEncoder();
+    return crypto.subtle.importKey("raw", enc.encode(password), { name: "PBKDF2" }, false, ["deriveBits"])
+      .then(function (k) { return crypto.subtle.deriveBits({ name: "PBKDF2", salt: enc.encode(salt), iterations: iters, hash: "SHA-256" }, k, 256); })
+      .then(function (bits) {
+        return Array.prototype.map.call(new Uint8Array(bits), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+      });
+  }
+  function liveLogin(username, password) {
+    return apiPost({ action: "salt", username: username }).then(function (r) {
+      var info = (r && r.ok && r.result) || {};
+      if (info.algo === "pbkdf2") {
+        return pbkdf2Hex(password, info.salt, info.iters).then(function (ver) {
+          return apiPost({ action: "login", username: username, verifier: ver, code: SCHOOL_CODE });
+        });
+      }
+      return apiPost({ action: "login", username: username, password: password, code: SCHOOL_CODE }).then(function (res) {
+        var up = res && res.ok && res.result && res.result.upgrade;
+        if (up) {
+          pbkdf2Hex(password, up.salt, up.iters).then(function (ver) {
+            return apiPost({ action: "upgrade", token: res.result.token, username: username, salt: up.salt, iters: up.iters, verifier: ver });
+          }).catch(function () {});
+        }
+        return res;
+      });
+    });
+  }
   function d2(v) {
     if (!v) return "";
     if (typeof v === "number") { var d0 = new Date(Math.round((v - 25569) * 86400000)); return d0.toISOString().slice(0, 10); }
@@ -2005,7 +2033,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (!f) return;
     e.preventDefault();
     if (API_URL) {
-      apiPost({ action: "login", username: f.username.value, password: f.password.value, code: SCHOOL_CODE }).then(function (res) {
+      liveLogin(f.username.value, f.password.value).then(function (res) {
         if (res && res.ok && res.result) {
           var u = res.result;
           if (u.token) { TOKEN = u.token; writeStore("igs.token", TOKEN); }
