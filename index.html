@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>IG School System · Mina Fam</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#f4f7f6; --surface:#ffffff; --ink:#10231f; --muted:#6b7c78; --line:#e2e9e7;
+  --brand:#0f766e; --brand-soft:#e3f2ef; --brand-ink:#ffffff; --accent:#b4720f;
+  --ok:#15803d; --ok-soft:#e7f5ec; --warn:#b45309; --warn-soft:#fdf1e2; --bad:#b91c1c; --bad-soft:#fdecec;
+  --radius:16px; --shadow:0 1px 2px rgba(16,35,31,.06),0 8px 24px rgba(16,35,31,.05);
+  --font:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Tahoma,"Noto Sans Arabic",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:var(--font); background:var(--bg); color:var(--ink);
+  font-size:15px; line-height:1.45; -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,p{margin:0}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;font-size:inherit;color:inherit}
+.muted{color:var(--muted)}
+.small{font-size:12.5px}
+#app{min-height:100dvh}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ---------- login ---------- */
+.login{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px 18px;
+  background:radial-gradient(120% 80% at 50% -10%, #dcefea 0%, var(--bg) 55%);}
+.login-card{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:24px;
+  padding:28px 22px 20px;box-shadow:var(--shadow);text-align:center}
+.crest{width:64px;height:64px;border-radius:18px;margin:0 auto 14px;display:grid;place-items:center;
+  background:linear-gradient(160deg,var(--brand),#0b5f59);color:#fff;font-weight:700;letter-spacing:.5px;font-size:20px}
+.crest-sm{width:40px;height:40px;border-radius:12px;font-size:14px;margin:0}
+.login h1{font-size:22px;line-height:1.25;margin-bottom:4px}
+.school-line{font-size:12.5px;color:var(--muted);margin-top:8px;padding-top:10px;border-top:1px dashed var(--line)}
+.login-form{margin-top:20px;text-align:start;display:grid;gap:12px}
+.login-form label{display:grid;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
+input,select{font-family:inherit;font-size:15px;padding:11px 13px;border:1px solid var(--line);border-radius:12px;
+  background:#fbfdfc;color:var(--ink);width:100%}
+input:focus,select:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
+.form-err{color:var(--bad);font-size:13px;margin:0}
+.form-err:empty{display:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;
+  border-radius:12px;padding:11px 16px;font-weight:600;cursor:pointer;background:#eef2f1}
+.btn.primary{background:var(--brand);color:var(--brand-ink)}
+.btn.ghost{background:transparent;border-color:var(--line);color:var(--ink)}
+.btn.sm{padding:8px 12px;font-size:13.5px;border-radius:10px}
+.btn.full{width:100%}
+.demo-block{margin-top:20px;border-top:1px dashed var(--line);padding-top:16px}
+.demo-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.login-foot{display:flex;justify-content:space-between;align-items:center;margin-top:18px;font-size:12.5px;color:var(--muted)}
+.link-btn{background:none;border:0;color:var(--brand);font-weight:600;cursor:pointer;padding:0}
+
+/* ---------- app bar ---------- */
+.appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:10px 12px;
+  background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.appbar-title{display:flex;flex-direction:column;line-height:1.2;flex:1;min-width:0}
+.appbar-title strong{font-size:16px}
+.icon-btn{width:38px;height:38px;border-radius:11px;border:1px solid var(--line);background:#fff;display:grid;
+  place-items:center;cursor:pointer;flex:none}
+.lang-btn{width:38px;height:38px;border-radius:11px;border:1px solid var(--line);background:#fff;font-weight:700;cursor:pointer;flex:none}
+.view{padding:16px 14px 88px;max-width:760px;margin:0 auto}
+.page{display:grid;gap:14px}
+
+/* ---------- tabbar ---------- */
+.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:20;display:flex;justify-content:space-around;
+  background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);
+  padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.tab{display:grid;justify-items:center;gap:3px;font-size:11px;color:var(--muted);padding:4px 8px;border:0;background:none;border-radius:10px;min-width:60px}
+.tab.is-active{color:var(--brand)}
+.tab.is-active .ic{stroke-width:2.1}
+
+/* ---------- drawer ---------- */
+.scrim{position:fixed;inset:0;background:rgba(16,35,31,.42);opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
+.drawer{position:fixed;top:0;bottom:0;inset-inline-start:0;width:min(84vw,320px);background:#fff;z-index:40;
+  transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;box-shadow:var(--shadow)}
+html[dir="rtl"] .drawer{transform:translateX(102%)}
+body.drawer-open .drawer{transform:none}
+body.drawer-open .scrim{opacity:1;pointer-events:auto}
+.drawer-head{display:flex;align-items:center;gap:10px;padding:16px 14px;border-bottom:1px solid var(--line)}
+.drawer-head strong{display:block;font-size:15px}
+.drawer-close{margin-inline-start:auto}
+.drawer-nav{flex:1;overflow:auto;padding:8px 8px 16px}
+.nav-group{padding:8px 0}
+.nav-label{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:6px 12px;font-weight:700}
+.nav-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:11px;font-size:14.5px}
+.nav-item:hover{background:#f2f7f6}
+.nav-item .chip{margin-inline-start:auto}
+.drawer-foot{border-top:1px solid var(--line);padding:12px 14px 18px;display:grid;gap:10px}
+.who{display:flex;align-items:center;gap:10px}
+.who strong{display:block;font-size:14px}
+
+/* ---------- home ---------- */
+.hello{display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(150deg,#0f766e,#0b5f59);
+  color:#fff;border-radius:var(--radius);padding:18px 16px;box-shadow:var(--shadow)}
+.hello h1{font-size:20px;margin:2px 0 8px}
+.hello .muted{color:rgba(255,255,255,.78)}
+.hello .chip{background:rgba(255,255,255,.18);color:#fff;border-color:transparent}
+.avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand);
+  font-weight:700;font-size:13px;flex:none}
+.avatar.lg{width:46px;height:46px;font-size:15px}
+.avatar.xl{width:56px;height:56px;font-size:17px;background:rgba(255,255,255,.18);color:#fff}
+.own-card{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+  padding:14px;box-shadow:var(--shadow)}
+.own-card .avatar{background:var(--brand-soft)}
+.own-card div{flex:1;display:grid}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:2px;
+  grid-template-columns:auto 1fr;align-items:center;column-gap:8px}
+.stat .ic{grid-row:span 2;color:var(--brand)}
+.stat-value{font-size:19px;font-weight:700;line-height:1.1}
+.stat-label{font-size:12px;color:var(--muted)}
+.group-label{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:700;margin:4px 2px 0}
+.mod-group{display:grid;gap:8px}
+.mod-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mod{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 10px;display:grid;justify-items:center;
+  gap:6px;text-align:center;position:relative;min-height:92px}
+.mod-ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand)}
+.mod-ic.lg{width:56px;height:56px;border-radius:16px}
+.mod-name{font-size:12.5px;font-weight:600;line-height:1.25}
+.mod.is-soon{background:#fafcfb;color:#5c6d69}
+.mod.is-soon .mod-ic{background:#eff3f2;color:#7b8a86}
+.mod .chip{position:absolute;top:6px;inset-inline-end:6px;font-size:9.5px;padding:1px 6px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;
+  background:var(--brand-soft);color:var(--brand);border:1px solid transparent;white-space:nowrap}
+.chip-quiet{background:#f0f4f3;color:var(--muted)}
+.chip-ok{background:var(--ok-soft);color:var(--ok)}
+.chip-warn{background:var(--warn-soft);color:var(--warn)}
+.chip-bad{background:var(--bad-soft);color:var(--bad)}
+.chip-brand{background:var(--brand-soft);color:var(--brand)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.foot-note{font-size:12px;color:var(--muted);line-height:1.5;margin:4px 2px}
+
+/* ---------- lists ---------- */
+.tools{display:grid;grid-template-columns:1fr auto;gap:8px}
+.search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:0 12px}
+.search .ic{color:var(--muted);width:18px;height:18px}
+.search input{border:0;background:none;padding:11px 0}
+.search input:focus{outline:none}
+.select{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 10px;max-width:170px}
+.list{display:grid;gap:8px}
+.row{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+.row.plain{border-radius:14px}
+.row-main{display:grid;flex:1;min-width:0}
+.row-main strong{font-size:14.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.chev{color:#b6c3c0;width:18px;height:18px}
+html[dir="rtl"] .chev{transform:scaleX(-1)}
+.back-ic{transform:scaleX(-1)}
+html[dir="rtl"] .back-ic{transform:none}
+.house-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.empty{color:var(--muted);font-size:13.5px;text-align:center;padding:22px 0}
+.empty.sm{padding:8px 0;text-align:start}
+.back{display:inline-flex;align-items:center;gap:4px;color:var(--muted);font-size:13.5px;font-weight:600;width:max-content}
+.back .ic{width:16px;height:16px}
+.subj-badge{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font-size:12px;font-weight:700;
+  background:#eef4f3;color:#31514c;letter-spacing:.03em;flex:none}
+.subj-badge.lg{width:56px;height:56px;border-radius:16px;font-size:14px}
+
+/* ---------- profile / cards ---------- */
+.profile-head{display:grid;gap:12px;text-align:start;background:#fff;border:1px solid var(--line);
+  border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.ph-top{display:flex;align-items:center;gap:14px;min-width:0}
+.ph-id{display:grid;gap:2px;min-width:0}
+.profile-head h1{font-size:19px;line-height:1.2}
+.profile-head .chips{margin-top:0}
+.profile-head .avatar.xl{background:var(--brand-soft);color:var(--brand)}
+.seg-bar{display:flex;background:#eef2f1;border-radius:12px;padding:3px;gap:3px}
+.seg{flex:1;border:0;background:none;padding:8px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.seg.is-active{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(16,35,31,.08)}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fact{display:grid;gap:2px}
+.fact strong{font-size:14px;font-weight:600}
+.sub-label{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700;margin:2px}
+.contact{display:grid;gap:10px;margin-top:10px}
+.contact-row{display:flex;align-items:center;gap:10px;font-size:14px}
+.contact-row .ic{color:var(--brand);width:18px;height:18px}
+.note-card{display:flex;gap:12px;align-items:flex-start;background:#fffdf7;border-color:#f3e6cc}
+.note-card .ic{color:var(--accent)}
+.note-card p{font-size:13.5px;color:#5c5344;margin-top:2px}
+
+/* ---------- attendance ---------- */
+.ring-row{display:flex;align-items:center;gap:18px}
+.ring{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;flex:none;
+  background:conic-gradient(var(--brand) calc(var(--pct)*1%), #e8eeec 0)}
+.ring span{width:74px;height:74px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:700;font-size:16px}
+.ring-legend{display:grid;gap:8px;font-size:13.5px}
+.legend-item{display:flex;align-items:center;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%}
+.dot-ok{background:var(--ok)}.dot-warn{background:var(--warn)}.dot-bad{background:var(--bad)}
+
+/* ---------- marks ---------- */
+.marks{width:100%;border-collapse:collapse;font-size:13.5px}
+.marks th{text-align:start;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:6px 6px;border-bottom:1px solid var(--line);font-weight:700}
+.marks td{padding:9px 6px;border-bottom:1px solid #f0f4f3;vertical-align:middle}
+.marks tr:last-child td{border-bottom:0}
+.bar{height:6px;background:#eef2f1;border-radius:999px;overflow:hidden;margin-bottom:4px;min-width:64px}
+.bar span{display:block;height:100%;background:var(--brand);border-radius:999px}
+
+/* ---------- timetable ---------- */
+.day-card{padding:12px 14px}
+.day-head{font-size:13px;font-weight:700;color:var(--brand);margin-bottom:8px}
+.tt-row{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #f0f4f3}
+.tt-row:first-of-type{border-top:0}
+.tt-period{width:24px;height:24px;border-radius:8px;background:var(--brand-soft);color:var(--brand);display:grid;
+  place-items:center;font-size:12px;font-weight:700}
+.tt-sub{display:grid;font-size:14px;font-weight:600}
+.tt-sub em{font-style:normal;font-weight:400}
+.slots{display:grid;gap:10px}
+.slot{display:flex;align-items:center;gap:10px;font-size:13.5px;padding:8px 0;border-bottom:1px solid #f0f4f3}
+.slot:last-child{border-bottom:0}
+.slot-day{font-weight:600;min-width:86px}
+.slot-time{color:var(--brand);font-variant-numeric:tabular-nums}
+
+/* ---------- settings ---------- */
+.lang-row{display:flex;gap:8px;margin-top:10px}
+.matrix{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+.matrix th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:6px 4px;text-align:center;font-weight:700}
+.matrix th:first-child{text-align:start}
+.matrix td{padding:7px 4px;border-top:1px solid #f0f4f3;text-align:center}
+.matrix td:first-child{text-align:start}
+.tick{color:var(--ok);font-weight:700}
+.dash{color:#c3cecb}
+
+/* ---------- soon ---------- */
+.soon-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:26px 18px;display:grid;
+  justify-items:center;gap:12px;text-align:center;box-shadow:var(--shadow)}
+.soon-card h1{font-size:19px}
+.soon-card p{font-size:14px;color:var(--muted);max-width:42ch}
+
+@media (min-width:640px){
+  .stats{grid-template-columns:repeat(4,1fr)}
+  .mod-grid{grid-template-columns:repeat(4,1fr)}
+  .view{padding-inline:20px}
+}
+@media (min-width:900px){
+  .tabbar{position:sticky;bottom:0;max-width:760px;margin:0 auto;border:1px solid var(--line);border-radius:14px 14px 0 0}
+  .view{padding-bottom:24px}
+}
+
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* Al Noor International School - demo dataset (stage 1) */
+(function () {
+  "use strict";
+
+  // deterministic pseudo random
+  function rng(seed) {
+    var s = seed;
+    return function () {
+      s = (s * 1103515245 + 12345) % 2147483648;
+      return s / 2147483648;
+    };
+  }
+  var rand = rng(20261227);
+
+  var school = {
+    id: "alnoor",
+    nameEn: "Al Noor International School",
+    nameAr: "مدرسة النور الدولية",
+    shortEn: "Al Noor",
+    shortAr: "النور",
+    year: "2026 – 2027",
+    term: { en: "Term 2", ar: "الفصل الثاني" },
+    city: { en: "Giza, Egypt", ar: "الجيزة، مصر" },
+    phone: "+20 2 3749 1180",
+    email: "office@alnoor.edu.eg",
+    website: "alnoor.edu.eg",
+    head: "Tariq Mansour"
+  };
+
+  var houses = [
+    { id: "H1", en: "Falcon", ar: "الصقر", color: "#0f766e" },
+    { id: "H2", en: "Lotus", ar: "اللوتس", color: "#b45309" },
+    { id: "H3", en: "Cedar", ar: "الأرز", color: "#1d4ed8" },
+    { id: "H4", en: "Nile", ar: "النيل", color: "#9d174d" }
+  ];
+
+  var formGroups = [
+    { id: "FG7A", en: "Grade 7A", ar: "الصف السابع أ", tutor: "ST01" },
+    { id: "FG7B", en: "Grade 7B", ar: "الصف السابع ب", tutor: "ST03" },
+    { id: "FG8A", en: "Grade 8A", ar: "الصف الثامن أ", tutor: "ST02" },
+    { id: "FG8B", en: "Grade 8B", ar: "الصف الثامن ب", tutor: "ST04" },
+    { id: "FG9A", en: "Grade 9A", ar: "الصف التاسع أ", tutor: "ST05" },
+    { id: "FG9B", en: "Grade 9B", ar: "الصف التاسع ب", tutor: "ST06" }
+  ];
+
+  var staff = [
+    { id: "ST01", first: { en: "Youssef", ar: "يوسف" }, last: { en: "Adel", ar: "عادل" }, role: "teacher", job: { en: "Mathematics teacher", ar: "مدرس رياضيات" }, dept: { en: "Mathematics", ar: "الرياضيات" }, email: "y.adel@alnoor.edu.eg", phone: "+20 100 214 8830", room: "M-12" },
+    { id: "ST02", first: { en: "Mariam", ar: "مريم" }, last: { en: "Hassan", ar: "حسن" }, role: "teacher", job: { en: "English teacher", ar: "مدرسة إنجليزي" }, dept: { en: "English", ar: "الإنجليزي" }, email: "m.hassan@alnoor.edu.eg", phone: "+20 101 552 0914", room: "E-04" },
+    { id: "ST03", first: { en: "Khaled", ar: "خالد" }, last: { en: "Sami", ar: "سامي" }, role: "teacher", job: { en: "Science teacher", ar: "مدرس علوم" }, dept: { en: "Science", ar: "العلوم" }, email: "k.sami@alnoor.edu.eg", phone: "+20 102 733 5510", room: "S-21" },
+    { id: "ST04", first: { en: "Nadia", ar: "نادية" }, last: { en: "Rashad", ar: "رشاد" }, role: "teacher", job: { en: "Arabic teacher", ar: "مدرسة عربي" }, dept: { en: "Arabic", ar: "العربي" }, email: "n.rashad@alnoor.edu.eg", phone: "+20 106 118 4472", room: "A-07" },
+    { id: "ST05", first: { en: "Omar", ar: "عمر" }, last: { en: "Fathy", ar: "فتحي" }, role: "teacher", job: { en: "ICT teacher", ar: "مدرس حاسب" }, dept: { en: "ICT", ar: "الحاسب" }, email: "o.fathy@alnoor.edu.eg", phone: "+20 109 640 2255", room: "L-02" },
+    { id: "ST06", first: { en: "Salma", ar: "سلمى" }, last: { en: "Nabil", ar: "نبيل" }, role: "teacher", job: { en: "Social studies teacher", ar: "مدرسة دراسات" }, dept: { en: "Humanities", ar: "الدراسات" }, email: "s.nabil@alnoor.edu.eg", phone: "+20 111 305 7719", room: "H-09" },
+    { id: "ST07", first: { en: "Ahmed", ar: "أحمد" }, last: { en: "Zaki", ar: "زكي" }, role: "teacher", job: { en: "PE teacher", ar: "مدرس تربية رياضية" }, dept: { en: "Sport", ar: "الرياضة" }, email: "a.zaki@alnoor.edu.eg", phone: "+20 128 774 0021", room: "Gym" },
+    { id: "ST08", first: { en: "Dina", ar: "دينا" }, last: { en: "Magdy", ar: "مجدي" }, role: "teacher", job: { en: "Art teacher", ar: "مدرسة فنون" }, dept: { en: "Arts", ar: "الفنون" }, email: "d.magdy@alnoor.edu.eg", phone: "+20 127 220 6640", room: "R-03" },
+    { id: "ST09", first: { en: "Hala", ar: "هالة" }, last: { en: "Fouad", ar: "فؤاد" }, role: "admin", job: { en: "Vice principal", ar: "نائبة المدير" }, dept: { en: "Leadership", ar: "الإدارة" }, email: "h.fouad@alnoor.edu.eg", phone: "+20 100 900 3312", room: "AD-1" },
+    { id: "ST10", first: { en: "Tariq", ar: "طارق" }, last: { en: "Mansour", ar: "منصور" }, role: "admin", job: { en: "Principal", ar: "مدير المدرسة" }, dept: { en: "Leadership", ar: "الإدارة" }, email: "t.mansour@alnoor.edu.eg", phone: "+20 100 111 8899", room: "AD-2" }
+  ];
+
+  var subjects = [
+    { id: "MAT", en: "Mathematics", ar: "رياضيات", short: "MAT" },
+    { id: "ENG", en: "English", ar: "إنجليزي", short: "ENG" },
+    { id: "SCI", en: "Science", ar: "علوم", short: "SCI" },
+    { id: "ARA", en: "Arabic", ar: "عربي", short: "ARA" },
+    { id: "ICT", en: "ICT", ar: "حاسب", short: "ICT" },
+    { id: "SOC", en: "Social studies", ar: "دراسات", short: "SOC" }
+  ];
+
+  var rooms = ["M-12", "E-04", "S-21", "A-07", "L-02", "H-09", "R-03", "Gym"];
+
+  // classes: one per form group per subject
+  var classes = [];
+  var teacherFor = { MAT: "ST01", ENG: "ST02", SCI: "ST03", ARA: "ST04", ICT: "ST05", SOC: "ST06" };
+  formGroups.forEach(function (fg, fi) {
+    subjects.forEach(function (sub, si) {
+      classes.push({
+        id: "C" + (fi * 10 + si + 1),
+        name: sub.en + " - " + fg.en,
+        nameAr: sub.ar + " - " + fg.ar,
+        subject: sub.id,
+        formGroup: fg.id,
+        teacher: teacherFor[sub.id],
+        room: rooms[(fi + si) % rooms.length],
+        periods: 4,
+        room2: null
+      });
+    });
+  });
+
+  var firstNames = [
+    ["Sara", "سارة"], ["Omar", "عمر"], ["Yasmin", "ياسمين"], ["Ali", "علي"], ["Nour", "نور"],
+    ["Hassan", "حسن"], ["Malak", "ملك"], ["Karim", "كريم"], ["Farida", "فريدة"], ["Ziad", "زياد"],
+    ["Aya", "آية"], ["Mostafa", "مصطفى"], ["Hana", "هنا"], ["Adel", "عادل"], ["Rana", "رنا"],
+    ["Tamer", "تامر"], ["Layla", "ليلى"], ["Sherif", "شريف"], ["Dalia", "داليا"], ["Amr", "عمرو"],
+    ["Salma", "سلمى"], ["Khaled", "خالد"], ["Menna", "منة"], ["Hussein", "حسين"], ["Rita", "ريتا"],
+    ["Basel", "باسل"], ["Jana", "جنى"], ["Wael", "وائل"], ["Mirna", "ميرنا"], ["Tarek", "طارق"]
+  ];
+  var familyNames = [
+    ["Fahmy", "فهمي"], ["Shawky", "شوقي"], ["Kamal", "كمال"], ["Ibrahim", "إبراهيم"], ["Sayed", "سيد"],
+    ["Gaber", "جابر"], ["Halim", "حليم"], ["Naguib", "نجيب"], ["Riad", "رياض"], ["Sabry", "صبري"],
+    ["Younis", "يونس"], ["Zaki", "زكي"], ["Abdelaziz", "عبد العزيز"], ["Barakat", "بركات"], ["Tawfik", "توفيق"]
+  ];
+
+  var students = [];
+  formGroups.forEach(function (fg, fi) {
+    for (var i = 0; i < 5; i++) {
+      var n = fi * 5 + i;
+      var fn = firstNames[n % firstNames.length];
+      var ln = familyNames[(n * 7 + fi) % familyNames.length];
+      var house = houses[(n + fi) % houses.length];
+      var relation = n % 3 === 0 ? "mother" : "father";
+      var femaleNames = ["Huda", "Amira", "Nour", "Sahar", "Rania", "Heba", "Doaa", "Samar", "Yasmin", "Rasha"];
+      var gFirst = relation === "mother" ? femaleNames[n % femaleNames.length] : firstNames[(n * 3 + 5) % firstNames.length][0];
+      students.push({
+        id: "S" + String(1001 + n),
+        first: { en: fn[0], ar: fn[1] },
+        last: { en: ln[0], ar: ln[1] },
+        gender: n % 2 === 0 ? "F" : "M",
+        dob: "2013-0" + ((n % 8) + 1) + "-" + String(10 + (n % 18)),
+        formGroup: fg.id,
+        house: house.id,
+        guardian: {
+          name: { en: gFirst + " " + ln[0], ar: gFirst + " " + ln[1] },
+          relation: relation,
+          phone: "+20 1" + (0 + (n % 2)) + " " + String(200 + n) + " " + String(1000 + n * 37).slice(0, 4),
+          email: gFirst.toLowerCase() + "." + ln[0].toLowerCase() + "@mail.com"
+        },
+        enrolled: "2023-09-0" + ((n % 3) + 1),
+        status: n === 7 || n === 22 ? "inactive" : "active",
+        medical: n === 4 ? { en: "Mild asthma, inhaler in nurse office", ar: "ربو خفيف، البخاخة في عيادة المدرسة" } : null,
+        sen: n === 12 ? { en: "Reading support, 2 sessions a week", ar: "دعم قراءة، حصتان أسبوعيًا" } : null
+      });
+    }
+  });
+
+  // marks per student per subject
+  var marks = {};
+  students.forEach(function (s) {
+    marks[s.id] = {};
+    subjects.forEach(function (sub) {
+      var base = 55 + Math.floor(rand() * 40);
+      marks[s.id][sub.id] = {
+        term1: base,
+        term2: Math.min(98, base + Math.floor(rand() * 9) - 3),
+        target: Math.min(100, base + 5)
+      };
+    });
+  });
+
+  // attendance: last 20 school days, per student
+  var days = [];
+  var d = new Date(2026, 11, 24);
+  while (days.length < 20) {
+    var dow = d.getDay();
+    if (dow !== 5 && dow !== 6) {
+      days.push(new Date(d.getTime()));
+    }
+    d.setDate(d.getDate() - 1);
+  }
+  days.reverse();
+
+  var attendance = {};
+  students.forEach(function (s, si) {
+    attendance[s.id] = days.map(function (day, di) {
+      var r = rand();
+      var state = "P";
+      if (r > 0.94) state = "A";
+      else if (r > 0.88) state = "L";
+      return { date: day.toISOString().slice(0, 10), state: state };
+    });
+  });
+
+  // timetable: 6 periods x 5 days per form group, subjects rotated
+  var periods = [
+    { n: 1, start: "08:00", end: "08:50" },
+    { n: 2, start: "08:55", end: "09:45" },
+    { n: 3, start: "09:50", end: "10:40" },
+    { n: 4, start: "11:00", end: "11:50" },
+    { n: 5, start: "11:55", end: "12:45" },
+    { n: 6, start: "12:50", end: "13:40" }
+  ];
+  var weekdays = [
+    { en: "Sunday", ar: "الأحد", short: "Sun" },
+    { en: "Monday", ar: "الاثنين", short: "Mon" },
+    { en: "Tuesday", ar: "الثلاثاء", short: "Tue" },
+    { en: "Wednesday", ar: "الأربعاء", short: "Wed" },
+    { en: "Thursday", ar: "الخميس", short: "Thu" }
+  ];
+  var timetable = {};
+  formGroups.forEach(function (fg, fi) {
+    var grid = [];
+    weekdays.forEach(function (wd, di) {
+      var row = [];
+      periods.forEach(function (p, pi) {
+        var sub = subjects[(fi + di * 2 + pi) % subjects.length];
+        row.push({ subject: sub.id, teacher: teacherFor[sub.id], room: rooms[(fi + pi + di) % rooms.length] });
+      });
+      grid.push(row);
+    });
+    timetable[fg.id] = grid;
+  });
+
+  var accounts = [
+    { id: "U1", username: "admin", password: "admin123", role: "admin", personId: "ST10", name: { en: "Tariq Mansour", ar: "طارق منصور" }, status: "active", lastLogin: "2026-12-27 08:12" },
+    { id: "U2", username: "hala", password: "hala123", role: "admin", personId: "ST09", name: { en: "Hala Fouad", ar: "هالة فؤاد" }, status: "active", lastLogin: "2026-12-26 15:40" },
+    { id: "U3", username: "youssef", password: "teach123", role: "teacher", personId: "ST01", name: { en: "Youssef Adel", ar: "يوسف عادل" }, status: "active", lastLogin: "2026-12-27 07:55" },
+    { id: "U4", username: "mariam", password: "teach123", role: "teacher", personId: "ST02", name: { en: "Mariam Hassan", ar: "مريم حسن" }, status: "active", lastLogin: "2026-12-25 10:02" },
+    { id: "U5", username: "sara", password: "student123", role: "student", personId: "S1001", name: { en: "Sara Fahmy", ar: "سارة فهمي" }, status: "active", lastLogin: "2026-12-26 19:21" },
+    { id: "U6", username: "parent", password: "parent123", role: "parent", personId: "S1001", name: { en: "Fahmy Sayed", ar: "فهمي سيد" }, status: "active", lastLogin: "2026-12-26 20:03" }
+  ];
+
+  window.SCHOOL_DATA = {
+    school: school,
+    houses: houses,
+    formGroups: formGroups,
+    staff: staff,
+    subjects: subjects,
+    classes: classes,
+    students: students,
+    marks: marks,
+    attendance: attendance,
+    days: days.map(function (x) { return x.toISOString().slice(0, 10); }),
+    periods: periods,
+    weekdays: weekdays,
+    timetable: timetable,
+    accounts: accounts
+  };
+})();
+
+</script>
+<script>
+/* Al Noor International School - app (stage 1) */
+(function () {
+  "use strict";
+  var D = window.SCHOOL_DATA;
+  var app = document.getElementById("app");
+
+  /* ---------- language ---------- */
+  var LANG_KEY = "alnoor.lang";
+  function readStore(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function writeStore(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  var lang = readStore(LANG_KEY) === "ar" ? "ar" : "en";
+  function L(en, ar) { return lang === "ar" ? ar : en; }
+  function nm(o) { return o ? (lang === "ar" ? o.ar : o.en) : ""; }
+  function personName(p) { return p ? nm(p.first) + " " + nm(p.last) : ""; }
+  function setLang(l) {
+    lang = l; writeStore(LANG_KEY, l);
+    document.documentElement.lang = l;
+    document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
+    render();
+  }
+
+  var T = {
+    appName: ["IG School System", "نظام مدارس IG"],
+    byline: ["Mina Fam · School management", "مينا فام · إدارة مدرسة"],
+    tagline: ["School management", "إدارة المدرسة"],
+    signIn: ["Sign in", "دخول"],
+    username: ["Username", "اسم المستخدم"],
+    password: ["Password", "كلمة السر"],
+    demoAccounts: ["Demo accounts - tap one to look around", "حسابات تجريبية - اضغط واحد للدخول"],
+    admin: ["Admin", "إدارة"],
+    teacher: ["Teacher", "مدرس"],
+    student: ["Student", "طالب"],
+    parent: ["Parent", "ولي أمر"],
+    home: ["Home", "الرئيسية"],
+    students: ["Students", "الطلبة"],
+    classes: ["Classes", "الفصول"],
+    staff: ["Staff", "الموظفين"],
+    users: ["Users & accounts", "المستخدمين والحسابات"],
+    timetable: ["Timetable", "الجدول"],
+    settings: ["Settings", "الإعدادات"],
+    menu: ["Menu", "القائمة"],
+    signOut: ["Sign out", "خروج"],
+    search: ["Search", "بحث"],
+    allClasses: ["All classes", "كل الفصول"],
+    overview: ["Overview", "بيانات الطالب"],
+    attendance: ["Attendance", "الحضور"],
+    marks: ["Marks", "الدرجات"],
+    soon: ["Soon", "قريبًا"],
+    comingSoon: ["Coming in the next stage", "هيتعمل في المرحلة الجاية"],
+    back: ["Back", "رجوع"],
+    studentsCount: ["Students", "طلبة"],
+    staffCount: ["Staff", "موظفين"],
+    classesCount: ["Classes", "فصول"],
+    attendanceToday: ["Attendance today", "حضور النهاردة"],
+    modules: ["Modules", "الأقسام"],
+    learn: ["Learn", "التعليم"],
+    people: ["People", "الأشخاص"],
+    assess: ["Assess", "التقييم"],
+    other: ["Other", "أخرى"],
+    adminGroup: ["Admin", "الإدارة"],
+    formGroup: ["Form group", "الفصل"],
+    house: ["House", "البيت"],
+    studentId: ["Student ID", "رقم الطالب"],
+    gender: ["Gender", "النوع"],
+    dob: ["Date of birth", "تاريخ الميلاد"],
+    enrolled: ["Enrolled", "تاريخ الالتحاق"],
+    guardian: ["Guardian", "ولي الأمر"],
+    phone: ["Phone", "تليفون"],
+    email: ["Email", "إيميل"],
+    status: ["Status", "الحالة"],
+    active: ["Active", "مفعّل"],
+    inactive: ["Inactive", "موقوف"],
+    male: ["Male", "ذكر"],
+    female: ["Female", "أنثى"],
+    medical: ["Medical note", "ملاحظة طبية"],
+    sen: ["Learning support", "دعم تعلم"],
+    subject: ["Subject", "المادة"],
+    room: ["Room", "قاعة"],
+    teacherCol: ["Teacher", "المدرس"],
+    enrol: ["Students", "عدد الطلبة"],
+    schedule: ["Weekly schedule", "الجدول الأسبوعي"],
+    day: ["Day", "اليوم"],
+    present: ["Present", "حاضر"],
+    absent: ["Absent", "غائب"],
+    late: ["Late", "متأخر"],
+    attendanceRate: ["Attendance rate", "نسبة الحضور"],
+    recentAbsences: ["Recent absences", "الغياب الأخير"],
+    noAbsences: ["No absences in the last 20 school days", "مفيش غياب في آخر ٢٠ يوم دراسي"],
+    term1: ["Term 1", "الفصل الأول"],
+    term2: ["Term 2", "الفصل الثاني"],
+    target: ["Target", "المستهدف"],
+    noResults: ["Nothing matches that search", "مفيش نتائج للبحث ده"],
+    myRecord: ["My record", "بياناتي"],
+    myChildren: ["My children", "أولادي"],
+    greeting: ["Welcome back", "أهلًا بيك"],
+    role: ["Role", "الصلاحية"],
+    lastLogin: ["Last login", "آخر دخول"],
+    linkedTo: ["Linked to", "مرتبط بـ"],
+    schoolInfo: ["School", "المدرسة"],
+    academicYear: ["Academic year", "السنة الدراسية"],
+    term: ["Term", "الفصل"],
+    permissions: ["Module access by role", "صلاحيات الأقسام"],
+    language: ["Language", "اللغة"],
+    version: ["Version", "الإصدار"],
+    dataNote: ["Stage 1 uses a small demo set in the browser. The Google Sheet and Apps Script server come next, then real school data.",
+      "المرحلة الأولى بتشتغل على بيانات تجريبية صغيرة في المتصفح. شيت جوجل وسيرفر Apps Script بعد كده، وبعدهم بيانات المدرسة الحقيقية."],
+    stage: ["Stage 1", "المرحلة ١"],
+    viewProfile: ["Open profile", "افتح الملف"],
+    myClasses: ["My classes", "فصولي"],
+    nobody: ["No records", "مفيش سجلات"],
+    since: ["Since", "من"],
+    subjects: ["Subjects", "المواد"],
+    groupBy: ["Filter", "تصفية"],
+    today: ["Today", "النهاردة"],
+    tomorrow: ["Tomorrow", "بكرة"]
+  };
+  function t(key) { var v = T[key]; return v ? (lang === "ar" ? v[1] : v[0]) : key; }
+
+  /* ---------- modules (Gibbon structure) ---------- */
+  var MODULES = [
+    { id: "planner", group: "learn", en: "Planner", ar: "خطط الدروس", icon: "book",
+      descEn: "Lesson plans with rich media, homework, outcomes and class attendance.",
+      descAr: "خطط دروس بوسائط متعددة، واجبات، نواتج تعلم وحضور الحصة." },
+    { id: "departments", group: "learn", en: "Departments", ar: "الأقسام", icon: "building",
+      descEn: "Learning areas, scope and sequence, and department documents.",
+      descAr: "مجالات التعلم وتسلسل المنهج وملفات الأقسام." },
+    { id: "resources", group: "learn", en: "Resources", ar: "المصادر", icon: "folder",
+      descEn: "A school-wide catalogue of resources shared by teachers.",
+      descAr: "مكتبة مصادر على مستوى المدرسة يشترك فيها المدرسين." },
+    { id: "timetable", group: "learn", en: "Timetable", ar: "الجدول", icon: "calendar", built: true,
+      descEn: "Individual timetables for any student or teacher, room bookings.",
+      descAr: "جدول أي طالب أو مدرس، وحجوزات القاعات." },
+    { id: "activities", group: "learn", en: "Activities", ar: "الأنشطة", icon: "star",
+      descEn: "Activities programme with online sign-up and attendee lists.",
+      descAr: "برنامج أنشطة بتسجيل أونلاين وقوائم مشاركين." },
+    { id: "needs", group: "learn", en: "Individual needs", ar: "احتياجات فردية", icon: "heart",
+      descEn: "Individual education plans and learning support records.",
+      descAr: "خطط تعليم فردية وسجلات دعم التعلم." },
+    { id: "library", group: "learn", en: "Library", ar: "المكتبة", icon: "book",
+      descEn: "Catalogue and loan any item: books, devices, cameras.",
+      descAr: "فهرسة وإعارة أي حاجة: كتب، أجهزة، كاميرات." },
+
+    { id: "students", group: "people", en: "Students", ar: "الطلبة", icon: "users", built: true,
+      descEn: "Student profiles: personal, family, medical and academic data in one place.",
+      descAr: "ملف الطالب: بيانات شخصية وعائلية وطبية ودراسية في مكان واحد." },
+    { id: "apply", group: "people", en: "Application form", ar: "طلبات الالتحاق", icon: "clipboard",
+      descEn: "Online applications, a priority queue, accept or reject.",
+      descAr: "طلبات التحاق أونلاين، قائمة أولويات، قبول أو رفض." },
+    { id: "attendance", group: "people", en: "Attendance", ar: "الحضور", icon: "check",
+      descEn: "Take attendance for form groups, set future absences, report patterns.",
+      descAr: "تسجيل حضور الفصول، تسجيل غياب مسبق، تقارير الغياب." },
+    { id: "behaviour", group: "people", en: "Behaviour", ar: "السلوك", icon: "flag",
+      descEn: "Positive and negative behaviour notes with follow-up.",
+      descAr: "ملاحظات سلوك إيجابي وسلبي مع متابعة." },
+    { id: "dataupdater", group: "people", en: "Data updater", ar: "تحديث البيانات", icon: "edit",
+      descEn: "Staff and parents submit changes to personal and medical data.",
+      descAr: "الموظفين وأولياء الأمور يعدّلوا البيانات الشخصية والطبية." },
+    { id: "staff", group: "people", en: "Staff", ar: "الموظفين", icon: "badge", built: true,
+      descEn: "Staff directory, contracts and job applications.",
+      descAr: "دليل الموظفين والعقود وطلبات التوظيف." },
+    { id: "formgroups", group: "people", en: "Form groups", ar: "الفصول", icon: "grid", built: true,
+      descEn: "Form groups, tutors and tutees, and where they are.",
+      descAr: "الفصول والمشرفين والطلبة وأماكنهم." },
+
+    { id: "markbook", group: "assess", en: "Markbook", ar: "سجل الدرجات", icon: "chart",
+      descEn: "Continuous academic records, visible to students and parents.",
+      descAr: "تسجيل مستمر للدرجات، ظاهر للطلبة وأولياء الأمور." },
+    { id: "rubrics", group: "assess", en: "Rubrics", ar: "معايير التقييم", icon: "list",
+      descEn: "Clickable rubrics and progress tracking over time.",
+      descAr: "معايير تقييم تفاعلية ومتابعة التقدم." },
+    { id: "tracking", group: "assess", en: "Tracking", ar: "المتابعة", icon: "trend",
+      descEn: "Graphs of progress by student, class or cohort.",
+      descAr: "رسوم بيانية للتقدم حسب الطالب أو الفصل أو الدفعة." },
+    { id: "formal", group: "assess", en: "Formal assessment", ar: "الامتحانات", icon: "file",
+      descEn: "Internal and external assessments with value-added scores.",
+      descAr: "امتحانات داخلية وخارجية مع حساب القيمة المضافة." },
+    { id: "crowd", group: "assess", en: "Crowd assessment", ar: "تقييم جماعي", icon: "users",
+      descEn: "Share work with a group for peer assessment.",
+      descAr: "مشاركة الأعمال مع مجموعة للتقييم المتبادل." },
+
+    { id: "messenger", group: "other", en: "Messenger", ar: "الرسائل", icon: "message",
+      descEn: "Message groups of staff, students and parents by email, SMS or wall.",
+      descAr: "رسائل لمجموعات من الموظفين والطلبة وأولياء الأمور." },
+    { id: "finance", group: "other", en: "Finance", ar: "المالية", icon: "wallet",
+      descEn: "Fees, invoices, receipts, payments and expenses.",
+      descAr: "المصاريف والفواتير والإيصالات والمدفوعات." },
+
+    { id: "schooladmin", group: "admin", en: "School admin", ar: "إدارة المدرسة", icon: "building",
+      descEn: "School years, year groups, form groups, houses, terms and school days.",
+      descAr: "السنوات الدراسية والصفوف والفصول والبيوت والفترات وأيام الدراسة." },
+    { id: "users", group: "admin", en: "Users & accounts", ar: "المستخدمين", icon: "key", built: true, adminOnly: true,
+      descEn: "Users, families, enrolment, medical data and updates.",
+      descAr: "المستخدمين والعائلات والقبول والبيانات الطبية." },
+    { id: "timetableadmin", group: "admin", en: "Timetable admin", ar: "إدارة الجدول", icon: "calendar",
+      descEn: "Courses, classes, enrolment and timetable framework.",
+      descAr: "المواد والفصول والتسجيل وإطار الجدول." },
+    { id: "system", group: "admin", en: "System admin", ar: "إدارة النظام", icon: "settings", built: true, adminOnly: true,
+      descEn: "Settings, modules, themes and updates.",
+      descAr: "الإعدادات والأقسام والمظهر والتحديثات." }
+  ];
+  var GROUPS = [
+    { id: "learn", key: "learn" },
+    { id: "people", key: "people" },
+    { id: "assess", key: "assess" },
+    { id: "other", key: "other" },
+    { id: "admin", key: "adminGroup" }
+  ];
+
+  var ICONS = {
+    book: "M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5V5.5zM20 18v3H6.5",
+    building: "M4 21V6l7-3v18M11 21h9V9h-9M7 8v0M7 12v0M7 16v0M15 12v0M15 16v0",
+    folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z",
+    calendar: "M4 6h16v15H4zM4 10h16M8 3v4M16 3v4",
+    star: "M12 3.5l2.6 5.6 6 .8-4.4 4.2 1.1 6-5.3-3-5.3 3 1.1-6L3.4 9.9l6-.8z",
+    heart: "M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z",
+    users: "M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M17 4.5a3 3 0 0 1 0 6M18 14c2.3.6 4 2.6 4 6",
+    clipboard: "M8 4h8v3H8zM6 5H5v16h14V5h-1M9 11h6M9 15h4",
+    check: "M4 12.5l5 5L20 6.5",
+    flag: "M5 21V4h13l-2.5 4.5L18 13H5",
+    edit: "M4 20h4L20 8l-4-4L4 16zM14 6l4 4",
+    badge: "M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z",
+    grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+    chart: "M4 20V9M10 20V4M16 20v-7M22 20H2",
+    list: "M8 6h13M8 12h13M8 18h13M3 6v0M3 12v0M3 18v0",
+    trend: "M3 17l6-6 4 4 8-8M15 7h6v6",
+    file: "M6 3h8l4 4v14H6zM14 3v5h5",
+    message: "M4 5h16v11H9l-5 4z",
+    wallet: "M3 7h18v12H3zM3 7l3-3h12l3 3M16 13v0",
+    key: "M14 4a5 5 0 1 1-4.6 7L4 16.5V20h3.5l1-1v-2h2v-2h2l1.5-1.5A5 5 0 0 0 14 4z",
+    settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.4-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+    home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+    menu: "M4 7h16M4 12h16M4 17h16",
+    close: "M6 6l12 12M18 6L6 18",
+    chevron: "M9 6l6 6-6 6",
+    search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
+    clock: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 1.8",
+    logout: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
+    phone: "M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"
+  };
+  function icon(name, cls) {
+    var d = ICONS[name] || ICONS.grid;
+    return '<svg class="ic ' + (cls || "") + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
+  }
+
+  /* ---------- session ---------- */
+  var session = null;
+
+  function accountByLogin(u, p) {
+    u = (u || "").trim().toLowerCase();
+    for (var i = 0; i < D.accounts.length; i++) {
+      var a = D.accounts[i];
+      if (a.username.toLowerCase() === u && a.password === p) return a;
+    }
+    return null;
+  }
+  function signIn(acc) {
+    session = acc;
+    var last = readStore("alnoor.lastroute");
+    go(last && last !== "#/login" ? last : "#/home");
+  }
+  function signOut() { session = null; go("#/login"); }
+
+  /* ---------- helpers ---------- */
+  function fgById(id) { return D.formGroups.filter(function (f) { return f.id === id; })[0]; }
+  function houseById(id) { return D.houses.filter(function (h) { return h.id === id; })[0]; }
+  function staffById(id) { return D.staff.filter(function (s) { return s.id === id; })[0]; }
+  function studentById(id) { return D.students.filter(function (s) { return s.id === id; })[0]; }
+  function classById(id) { return D.classes.filter(function (c) { return c.id === id; })[0]; }
+  function subjectById(id) { return D.subjects.filter(function (s) { return s.id === id; })[0]; }
+  function initials(person) {
+    return (person.first.en.charAt(0) + person.last.en.charAt(0)).toUpperCase();
+  }
+  function studentsIn(fgId) { return D.students.filter(function (s) { return s.formGroup === fgId; }); }
+  function studentsOfClass(c) { return studentsIn(c.formGroup); }
+  function attendanceStats(studentId) {
+    var rows = D.attendance[studentId] || [];
+    var p = 0, a = 0, l = 0;
+    rows.forEach(function (r) { if (r.state === "P") p++; else if (r.state === "A") a++; else l++; });
+    var total = rows.length || 1;
+    return { present: p, absent: a, late: l, rate: Math.round((p / total) * 100), rows: rows };
+  }
+  function averageMark(studentId) {
+    var m = D.marks[studentId] || {};
+    var sum = 0, n = 0;
+    D.subjects.forEach(function (s) { if (m[s.id]) { sum += m[s.id].term2; n++; } });
+    return n ? Math.round(sum / n) : 0;
+  }
+  function fmtDate(iso) {
+    if (!iso) return "";
+    var p = iso.split("-");
+    if (lang === "ar") return p[2] + "/" + p[1] + "/" + p[0];
+    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return Number(p[2]) + " " + months[Number(p[1]) - 1] + " " + p[0];
+  }
+  function canSee(mod) {
+    if (!session) return false;
+    if (mod.adminOnly && session.role !== "admin") return false;
+    if (mod.built) {
+      if (session.role === "admin") return true;
+      if (session.role === "teacher") return true;
+      if (mod.id === "students" || mod.id === "classes" || mod.id === "formgroups") return false;
+      return true;
+    }
+    return session.role === "admin" || session.role === "teacher";
+  }
+  function modulesFor(role) {
+    return MODULES.filter(function (m) {
+      if (m.adminOnly && role !== "admin") return false;
+      return true;
+    });
+  }
+
+  /* ---------- router ---------- */
+  function route() {
+    var h = (location.hash || "#/home").replace(/^#/, "");
+    var parts = h.split("/").filter(Boolean);
+    return { path: parts[0] || "home", id: parts[1] || null };
+  }
+  function go(hash) {
+    if (location.hash === hash) { render(); return; }
+    location.hash = hash;
+  }
+  window.addEventListener("hashchange", function () { render(); window.scrollTo(0, 0); });
+
+  /* ---------- shell ---------- */
+  function currentTitle(r) {
+    if (r.path === "student") return t("students");
+    if (r.path === "class") return t("classes");
+    if (r.path === "soon") return moduleTitle(r.id);
+    var map = { home: "home", students: "students", classes: "classes", timetable: "timetable", staff: "staff", users: "users", settings: "settings" };
+    return t(map[r.path] || "home");
+  }
+  function moduleTitle(id) {
+    var m = MODULES.filter(function (x) { return x.id === id; })[0];
+    return m ? L(m.en, m.ar) : id;
+  }
+  function drawerHtml() {
+    var groups = GROUPS.map(function (g) {
+      var mods = MODULES.filter(function (m) {
+        if (m.group !== g.id) return false;
+        if (m.adminOnly && session.role !== "admin") return false;
+        if (session.role === "student" || session.role === "parent") {
+          return m.id === "timetable" || m.id === "messenger" || m.id === "students";
+        }
+        return true;
+      });
+      if (!mods.length) return "";
+      return '<div class="nav-group"><div class="nav-label">' + t(g.key) + "</div>" +
+        mods.map(function (m) {
+          var href = m.built ? "#/" + (m.id === "formgroups" ? "classes" : m.id) : "#/soon/" + m.id;
+          return '<a class="nav-item" href="' + href + '">' + icon(m.icon) +
+            "<span>" + L(m.en, m.ar) + "</span>" +
+            (m.built ? "" : '<em class="chip chip-quiet">' + t("soon") + "</em>") + "</a>";
+        }).join("") + "</div>";
+    }).join("");
+    return '<div class="drawer-head">' +
+      '<div class="crest crest-sm">IG</div>' +
+      "<div><strong>" + t("appName") + "</strong>" +
+      '<span class="muted small">' + L(D.school.shortEn, D.school.shortAr) + " · " + nm(D.school.term) + "</span></div>" +
+      '<button class="icon-btn drawer-close" data-action="close-drawer" aria-label="close">' + icon("close") + "</button>" +
+      "</div>" +
+      '<nav class="drawer-nav">' + groups + "</nav>" +
+      '<div class="drawer-foot">' +
+      '<div class="who"><span class="avatar">' + initials({ first: { en: session.name.en.split(" ")[0] }, last: { en: session.name.en.split(" ")[1] || "" } }) + "</span>" +
+      "<div><strong>" + nm(session.name) + "</strong>" +
+      '<span class="muted small">' + t(session.role) + "</span></div></div>" +
+      '<button class="btn ghost full" data-action="signout">' + icon("logout") + t("signOut") + "</button>" +
+      "</div>";
+  }
+  function shell(inner) {
+    var r = route();
+    return '<header class="appbar">' +
+      '<button class="icon-btn" data-action="open-drawer" aria-label="menu">' + icon("menu") + "</button>" +
+      '<div class="appbar-title"><strong>' + currentTitle(r) + "</strong>" +
+      '<span class="muted small">' + t("appName") + " · " + L(D.school.shortEn, D.school.shortAr) + "</span></div>" +
+      '<button class="lang-btn" data-action="lang">' + (lang === "ar" ? "EN" : "ع") + "</button>" +
+      "</header>" +
+      '<main class="view">' + inner + "</main>" +
+      '<nav class="tabbar">' +
+      tabItem("home", "home", "#/home") +
+      tabItem("students", "users", session.role === "student" || session.role === "parent" ? "#/student/" + session.personId : "#/students") +
+      tabItem("classes", "grid", "#/classes") +
+      tabItem("timetable", "calendar", "#/timetable") +
+      '<button class="tab" data-action="open-drawer">' + icon("menu") + "<span>" + t("menu") + "</span></button>" +
+      "</nav>" +
+      '<div class="scrim" data-action="close-drawer"></div>' +
+      '<aside class="drawer" id="drawer">' + drawerHtml() + "</aside>";
+  }
+  function tabItem(key, ic, href) {
+    var r = route();
+    var active = (key === "home" && r.path === "home") ||
+      (key === "students" && (r.path === "students" || r.path === "student")) ||
+      (key === "classes" && (r.path === "classes" || r.path === "class")) ||
+      (key === "timetable" && r.path === "timetable");
+    return '<a class="tab' + (active ? " is-active" : "") + '" href="' + href + '">' + icon(ic) + "<span>" + t(key) + "</span></a>";
+  }
+
+  /* ---------- login ---------- */
+  function loginScreen() {
+    return '<div class="login">' +
+      '<div class="login-card">' +
+      '<div class="crest">IG</div>' +
+      "<h1>" + t("appName") + "</h1>" +
+      '<p class="muted">' + t("byline") + "</p>" +
+      '<p class="school-line">' + L(D.school.nameEn, D.school.nameAr) + " · " + nm(D.school.term) + " " + D.school.year + "</p>" +
+      '<form class="login-form" data-form="login">' +
+      '<label>' + t("username") + '<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false"></label>' +
+      '<label>' + t("password") + '<input name="password" type="password" autocomplete="current-password"></label>' +
+      '<p class="form-err" id="loginErr"></p>' +
+      '<button class="btn primary full" type="submit">' + t("signIn") + "</button>" +
+      "</form>" +
+      '<div class="demo-block"><div class="muted small">' + t("demoAccounts") + "</div>" +
+      '<div class="demo-row">' +
+      '<button class="btn ghost sm" data-demo="admin">' + t("admin") + "</button>" +
+      '<button class="btn ghost sm" data-demo="youssef">' + t("teacher") + "</button>" +
+      '<button class="btn ghost sm" data-demo="sara">' + t("student") + "</button>" +
+      '<button class="btn ghost sm" data-demo="parent">' + t("parent") + "</button>" +
+      "</div></div>" +
+      '<div class="login-foot"><button class="link-btn" data-action="lang">' + (lang === "ar" ? "English" : "العربية") + "</button>" +
+      "<span>v0.1 · " + t("stage") + "</span></div>" +
+      "</div></div>";
+  }
+
+  /* ---------- home ---------- */
+  function homeScreen() {
+    var r = route();
+    var isOwn = session.role === "student" || session.role === "parent";
+    var list = session.role === "teacher"
+      ? D.students.filter(function (s) { return D.classes.some(function (c) { return c.teacher === session.personId && c.formGroup === s.formGroup; }); })
+      : D.students;
+    var active = list.filter(function (s) { return s.status === "active"; });
+    var rate = 0;
+    D.students.forEach(function (s) { rate += attendanceStats(s.id).rate; });
+    rate = Math.round(rate / D.students.length);
+
+    var stats = isOwn
+      ? statCard("attendance", t("attendanceRate"), attendanceStats(session.personId).rate + "%", "students")
+      : statCard("users", t("studentsCount"), String(active.length), "#/students") +
+        statCard("badge", t("staffCount"), String(D.staff.length), "#/staff") +
+        statCard("grid", t("classesCount"), String(D.classes.length), "#/classes") +
+        statCard("check", t("attendanceToday"), rate + "%", "");
+
+    var groupsHtml = GROUPS.map(function (g) {
+      var mods = MODULES.filter(function (m) {
+        if (m.group !== g.id) return false;
+        if (m.adminOnly && session.role !== "admin") return false;
+        if (isOwn) return m.id === "timetable" || m.id === "messenger";
+        return true;
+      });
+      if (!mods.length) return "";
+      return '<section class="mod-group"><h2 class="group-label">' + t(g.key) + "</h2>" +
+        '<div class="mod-grid">' + mods.map(modTile).join("") + "</div></section>";
+    }).join("");
+
+    var ownCard = "";
+    if (isOwn) {
+      var st = studentById(session.personId);
+      ownCard = '<a class="own-card" href="#/student/' + st.id + '">' +
+        '<span class="avatar lg">' + initials(st) + "</span>" +
+        "<div><strong>" + personName(st) + "</strong>" +
+        '<span class="muted small">' + L(nm(fgById(st.formGroup)), "") + " · " + t("studentId") + " " + st.id + "</span></div>" +
+        icon("chevron") + "</a>";
+    }
+
+    return '<div class="page">' +
+      '<section class="hello">' +
+      '<div class="hello-text"><span class="muted small">' + t("greeting") + "</span>" +
+      "<h1>" + nm(session.name) + "</h1>" +
+      '<span class="chip">' + t(session.role) + "</span> " +
+      '<span class="chip chip-quiet">' + L(D.school.year, D.school.year) + " · " + nm(D.school.term) + "</span></div>" +
+      '<span class="avatar xl">' + initials({ first: { en: session.name.en.split(" ")[0] }, last: { en: session.name.en.split(" ")[1] || "" } }) + "</span>" +
+      "</section>" +
+      ownCard +
+      '<section class="stats">' + stats + "</section>" +
+      '<h2 class="group-label">' + t("modules") + "</h2>" +
+      groupsHtml +
+      '<p class="foot-note">' + t("dataNote") + "</p>" +
+      "</div>";
+  }
+  function statCard(ic, label, value, href) {
+    var tag = href ? "a" : "div";
+    return "<" + tag + ' class="stat"' + (href ? ' href="' + href + '"' : "") + ">" +
+      icon(ic) + '<span class="stat-value">' + value + "</span>" +
+      '<span class="stat-label">' + label + "</span></" + tag + ">";
+  }
+  function modTile(m) {
+    var href = m.built ? "#/" + (m.id === "formgroups" ? "classes" : m.id) : "#/soon/" + m.id;
+    return '<a class="mod' + (m.built ? "" : " is-soon") + '" href="' + href + '">' +
+      '<span class="mod-ic">' + icon(m.icon) + "</span>" +
+      '<span class="mod-name">' + L(m.en, m.ar) + "</span>" +
+      (m.built ? "" : '<span class="chip chip-quiet">' + t("soon") + "</span>") +
+      "</a>";
+  }
+
+  /* ---------- students ---------- */
+  function studentsScreen() {
+    var list = session.role === "teacher"
+      ? D.students.filter(function (s) {
+          return D.classes.some(function (c) { return c.teacher === session.personId && c.formGroup === s.formGroup; });
+        })
+      : D.students;
+    var fgs = D.formGroups.filter(function (f) { return list.some(function (s) { return s.formGroup === f.id; }); });
+    var rows = list.map(function (s) {
+      var fg = fgById(s.formGroup);
+      var h = houseById(s.house);
+      return '<a class="row" data-row data-name="' + (s.first.en + " " + s.last.en + " " + s.first.ar + " " + s.last.ar + " " + s.id).toLowerCase() + '" data-fg="' + s.formGroup + '" href="#/student/' + s.id + '">' +
+        '<span class="avatar">' + initials(s) + "</span>" +
+        '<span class="row-main"><strong>' + personName(s) + "</strong>" +
+        '<span class="muted small">' + nm(fg) + " · " + t("studentId") + " " + s.id + "</span></span>" +
+        '<span class="house-dot" style="background:' + h.color + '" title="' + nm(h) + '"></span>' +
+        icon("chevron", "chev") + "</a>";
+    }).join("");
+
+    return '<div class="page">' +
+      '<div class="tools">' +
+      '<label class="search">' + icon("search") + '<input type="search" placeholder="' + t("search") + '" data-filter-text></label>' +
+      '<select class="select" data-filter-fg>' + '<option value="">' + t("allClasses") + "</option>" +
+      fgs.map(function (f) { return '<option value="' + f.id + '">' + nm(f) + "</option>"; }).join("") + "</select>" +
+      "</div>" +
+      '<div class="count muted small" data-count>' + list.length + " " + t("studentsCount") + "</div>" +
+      '<div class="list">' + (rows || '<p class="empty">' + t("nobody") + "</p>") + "</div>" +
+      '<p class="empty" data-empty hidden>' + t("noResults") + "</p>" +
+      "</div>";
+  }
+
+  /* ---------- student profile ---------- */
+  var ui = { tab: "overview" };
+  function studentScreen(id) {
+    var s = studentById(id);
+    if (!s) return '<div class="page"><p class="empty">' + t("nobody") + "</p></div>";
+    var fg = fgById(s.formGroup), h = houseById(s.house);
+    var tabs = ["overview", "attendance", "marks"].map(function (k) {
+      return '<button class="seg' + (ui.tab === k ? " is-active" : "") + '" data-tab="' + k + '">' + t(k) + "</button>";
+    }).join("");
+    return '<div class="page">' +
+      '<a class="back" href="#/students">' + icon("chevron", "back-ic") + t("back") + "</a>" +
+      '<section class="profile-head">' +
+      '<div class="ph-top"><span class="avatar xl">' + initials(s) + "</span>" +
+      '<div class="ph-id"><h1>' + personName(s) + "</h1>" +
+      '<span class="muted small">' + nm(fg) + " · " + t("house") + ": " + nm(h) + "</span></div></div>" +
+      '<div class="chips"><span class="chip">' + t("studentId") + " " + s.id + "</span>" +
+      '<span class="chip ' + (s.status === "active" ? "chip-ok" : "chip-warn") + '">' + t(s.status) + "</span>" +
+      '<span class="chip chip-quiet">' + t("attendanceRate") + " " + attendanceStats(s.id).rate + "%</span></div>" +
+      "</section>" +
+      '<div class="seg-bar">' + tabs + "</div>" +
+      '<div class="tab-body">' + studentTab(s, fg, h) + "</div>" +
+      "</div>";
+  }
+  function studentTab(s, fg, h) {
+    if (ui.tab === "attendance") {
+      var st = attendanceStats(s.id);
+      var abs = st.rows.filter(function (r) { return r.state !== "P"; }).slice(-8).reverse();
+      return '<section class="card">' +
+        '<div class="ring-row"><div class="ring" style="--pct:' + st.rate + '"><span>' + st.rate + "%</span></div>" +
+        '<div class="ring-legend">' +
+        legend("present", st.present, "ok") + legend("late", st.late, "warn") + legend("absent", st.absent, "bad") +
+        "</div></div></section>" +
+        '<h3 class="sub-label">' + t("recentAbsences") + "</h3>" +
+        (abs.length ? '<div class="list">' + abs.map(function (r) {
+          return '<div class="row plain"><span class="row-main"><strong>' + fmtDate(r.date) + "</strong>" +
+            '<span class="muted small">' + t(r.state === "A" ? "absent" : "late") + "</span></span>" +
+            '<span class="chip ' + (r.state === "A" ? "chip-bad" : "chip-warn") + '">' + t(r.state === "A" ? "absent" : "late") + "</span></div>";
+        }).join("") + "</div>" : '<p class="empty">' + t("noAbsences") + "</p>");
+    }
+    if (ui.tab === "marks") {
+      var m = D.marks[s.id] || {};
+      return '<section class="card"><table class="marks"><thead><tr><th>' + t("subject") + "</th><th>" + t("term1") + "</th><th>" + t("term2") + "</th><th>" + t("target") + "</th></tr></thead><tbody>" +
+        D.subjects.map(function (sub) {
+          var r = m[sub.id] || { term1: 0, term2: 0, target: 0 };
+          return "<tr><td>" + nm(sub) + "</td><td>" + r.term1 + "</td>" +
+            '<td><div class="bar"><span style="width:' + r.term2 + '%"></span></div><b>' + r.term2 + "</b></td>" +
+            "<td>" + r.target + "</td></tr>";
+        }).join("") + "</tbody></table></section>" +
+        '<p class="foot-note">' + t("marks") + " · " + t("stage") + "</p>";
+    }
+    var guardian = s.guardian;
+    return '<section class="card">' +
+      '<div class="facts">' +
+      fact(t("studentId"), s.id) +
+      fact(t("formGroup"), nm(fg)) +
+      fact(t("house"), nm(h)) +
+      fact(t("gender"), t(s.gender === "F" ? "female" : "male")) +
+      fact(t("dob"), fmtDate(s.dob)) +
+      fact(t("enrolled"), fmtDate(s.enrolled)) +
+      fact(t("status"), t(s.status)) +
+      fact(t("guardian"), nm(guardian.name) + " (" + L(guardian.relation === "mother" ? "mother" : "father", guardian.relation === "mother" ? "الأم" : "الأب") + ")") +
+      "</div></section>" +
+      '<section class="card"><h3 class="sub-label">' + t("guardian") + "</h3>" +
+      '<div class="contact">' +
+      '<a class="contact-row" href="tel:' + guardian.phone.replace(/\s/g, "") + '">' + icon("phone") + "<span>" + guardian.phone + "</span></a>" +
+      '<div class="contact-row">' + icon("edit") + "<span>" + guardian.email + "</span></div>" +
+      "</div></section>" +
+      (s.medical ? '<section class="card note-card">' + icon("heart") + "<div><strong>" + t("medical") + "</strong><p>" + nm(s.medical) + "</p></div></section>" : "") +
+      (s.sen ? '<section class="card note-card">' + icon("book") + "<div><strong>" + t("sen") + "</strong><p>" + nm(s.sen) + "</p></div></section>" : "");
+  }
+  function fact(label, value) {
+    return '<div class="fact"><span class="muted small">' + label + "</span><strong>" + value + "</strong></div>";
+  }
+  function legend(label, n, tone) {
+    return '<div class="legend-item"><span class="dot dot-' + tone + '"></span>' + t(label) + " <b>" + n + "</b></div>";
+  }
+
+  /* ---------- classes ---------- */
+  function classesScreen() {
+    var list = D.classes;
+    if (session.role === "teacher") list = list.filter(function (c) { return c.teacher === session.personId; });
+    if (session.role === "student" || session.role === "parent") {
+      var st = studentById(session.personId);
+      list = list.filter(function (c) { return c.formGroup === st.formGroup; });
+    }
+    var byFg = {};
+    list.forEach(function (c) { (byFg[c.formGroup] = byFg[c.formGroup] || []).push(c); });
+    var body = Object.keys(byFg).sort().map(function (fgId) {
+      var fg = fgById(fgId);
+      return '<section class="mod-group"><h2 class="group-label">' + nm(fg) + "</h2>" +
+        '<div class="list">' + byFg[fgId].map(function (c) {
+          var sub = subjectById(c.subject), tr = staffById(c.teacher);
+          return '<a class="row" href="#/class/' + c.id + '">' +
+            '<span class="subj-badge">' + sub.short + "</span>" +
+            '<span class="row-main"><strong>' + nm(sub) + "</strong>" +
+            '<span class="muted small">' + personName(tr) + " · " + t("room") + " " + c.room + " · " + studentsOfClass(c).length + " " + t("studentsCount") + "</span></span>" +
+            icon("chevron", "chev") + "</a>";
+        }).join("") + "</div></section>";
+    }).join("");
+    return '<div class="page">' + (body || '<p class="empty">' + t("nobody") + "</p>") + "</div>";
+  }
+  function classScreen(id) {
+    var c = classById(id);
+    if (!c) return '<div class="page"><p class="empty">' + t("nobody") + "</p></div>";
+    var sub = subjectById(c.subject), tr = staffById(c.teacher), fg = fgById(c.formGroup);
+    var grid = D.timetable[fg.id];
+    var slots = [];
+    D.weekdays.forEach(function (wd, di) {
+      D.periods.forEach(function (p, pi) {
+        if (grid[di][pi].subject === c.subject) slots.push({ day: wd, p: p, room: grid[di][pi].room });
+      });
+    });
+    var kids = studentsOfClass(c);
+    return '<div class="page">' +
+      '<a class="back" href="#/classes">' + icon("chevron", "back-ic") + t("back") + "</a>" +
+      '<section class="profile-head">' +
+      '<div class="ph-top"><span class="subj-badge lg">' + sub.short + "</span>" +
+      '<div class="ph-id"><h1>' + nm(sub) + "</h1>" +
+      '<span class="muted small">' + nm(fg) + " · " + t("room") + " " + c.room + "</span></div></div>" +
+      '<div class="chips"><span class="chip">' + personName(tr) + "</span>" +
+      '<span class="chip chip-quiet">' + kids.length + " " + t("studentsCount") + "</span></div></section>" +
+      '<h3 class="sub-label">' + t("schedule") + "</h3>" +
+      '<section class="card"><div class="slots">' + slots.map(function (s) {
+        return '<div class="slot"><span class="slot-day">' + nm(s.day) + "</span>" +
+          '<span class="slot-time">' + s.p.start + " – " + s.p.end + "</span>" +
+          '<span class="muted small">' + t("room") + " " + s.room + "</span></div>";
+      }).join("") + "</div></section>" +
+      '<h3 class="sub-label">' + t("studentsCount") + "</h3>" +
+      '<div class="list">' + kids.map(function (s) {
+        return '<a class="row" href="#/student/' + s.id + '">' +
+          '<span class="avatar">' + initials(s) + "</span>" +
+          '<span class="row-main"><strong>' + personName(s) + "</strong>" +
+          '<span class="muted small">' + t("studentId") + " " + s.id + "</span></span>" + icon("chevron", "chev") + "</a>";
+      }).join("") + "</div></div>";
+  }
+
+  /* ---------- timetable ---------- */
+  function timetableScreen() {
+    var role = session.role;
+    var fgId = ui.fg;
+    if (role === "teacher") {
+      return teacherTimetable();
+    }
+    if (role === "student" || role === "parent") fgId = studentById(session.personId).formGroup;
+    fgId = fgId || D.formGroups[0].id;
+    var grid = D.timetable[fgId];
+    var picker = role === "admin"
+      ? '<div class="tools"><select class="select" data-fg-pick>' + D.formGroups.map(function (f) {
+          return '<option value="' + f.id + '"' + (f.id === fgId ? " selected" : "") + ">" + nm(f) + "</option>";
+        }).join("") + "</select></div>"
+      : "";
+    var days = D.weekdays.map(function (wd, di) {
+      return '<section class="card day-card"><h3 class="day-head">' + nm(wd) + "</h3>" +
+        D.periods.map(function (p, pi) {
+          var cell = grid[di][pi], sub = subjectById(cell.subject);
+          return '<div class="tt-row"><span class="tt-period">' + p.n + "</span>" +
+            '<span class="tt-sub">' + nm(sub) + '<em class="muted small">' + staffById(cell.teacher).first[lang] + " " + staffById(cell.teacher).last[lang] + " · " + cell.room + "</em></span>" +
+            '<span class="tt-time muted small">' + p.start + "–" + p.end + "</span></div>";
+        }).join("") + "</section>";
+    }).join("");
+    return '<div class="page">' + picker + days + "</div>";
+  }
+  function teacherTimetable() {
+    var mine = D.classes.filter(function (c) { return c.teacher === session.personId; });
+    var days = D.weekdays.map(function (wd, di) {
+      var rows = [];
+      mine.forEach(function (c) {
+        var grid = D.timetable[c.formGroup];
+        D.periods.forEach(function (p, pi) {
+          if (grid[di][pi].subject === c.subject) {
+            rows.push({ p: p, c: c, room: grid[di][pi].room });
+          }
+        });
+      });
+      rows.sort(function (a, b) { return a.p.n - b.p.n; });
+      return '<section class="card day-card"><h3 class="day-head">' + nm(wd) + "</h3>" +
+        (rows.length ? rows.map(function (r) {
+          return '<div class="tt-row"><span class="tt-period">' + r.p.n + "</span>" +
+            '<span class="tt-sub">' + nm(subjectById(r.c.subject)) + '<em class="muted small">' + nm(fgById(r.c.formGroup)) + " · " + r.room + "</em></span>" +
+            '<span class="tt-time muted small">' + r.p.start + "</span></div>";
+        }).join("") : '<p class="empty sm">' + t("nobody") + "</p>") + "</section>";
+    }).join("");
+    return '<div class="page"><p class="foot-note">' + t("myClasses") + " · " + mine.length + " " + t("classesCount") + "</p>" + days + "</div>";
+  }
+
+  /* ---------- staff ---------- */
+  function staffScreen() {
+    var list = D.staff;
+    var rows = list.map(function (p) {
+      return '<div class="row plain">' +
+        '<span class="avatar">' + initials(p) + "</span>" +
+        '<span class="row-main"><strong>' + personName(p) + "</strong>" +
+        '<span class="muted small">' + nm(p.job) + " · " + nm(p.dept) + "</span>" +
+        '<span class="muted small">' + p.email + " · " + p.phone + "</span></span>" +
+        '<span class="chip ' + (p.role === "admin" ? "chip-brand" : "chip-quiet") + '">' + t(p.role) + "</span></div>";
+    }).join("");
+    return '<div class="page"><div class="count muted small">' + list.length + " " + t("staffCount") + "</div>" +
+      '<div class="list">' + rows + "</div></div>";
+  }
+
+  /* ---------- users ---------- */
+  function usersScreen() {
+    var rows = D.accounts.map(function (a) {
+      var link = a.role === "student" ? t("students") : a.role === "parent" ? t("parent") : t("staff");
+      return '<div class="row plain">' +
+        '<span class="avatar">' + a.name.en.split(" ").map(function (w) { return w.charAt(0); }).join("").slice(0, 2) + "</span>" +
+        '<span class="row-main"><strong>' + nm(a.name) + "</strong>" +
+        '<span class="muted small">@' + a.username + " · " + link + "</span>" +
+        '<span class="muted small">' + t("lastLogin") + ": " + a.lastLogin + "</span></span>" +
+        '<span class="chip ' + (a.role === "admin" ? "chip-brand" : "chip-quiet") + '">' + t(a.role) + "</span></div>";
+    }).join("");
+    return '<div class="page">' +
+      '<p class="foot-note">' + L("Accounts and roles for the whole school. Adding and editing users opens here once the server is live.",
+        "حسابات وصلاحيات المدرسة كلها. الإضافة والتعديل هيتفتحوا هنا لما السيرفر يشتغل.") + "</p>" +
+      '<div class="list">' + rows + "</div></div>";
+  }
+
+  /* ---------- settings ---------- */
+  function settingsScreen() {
+    var roles = ["admin", "teacher", "student", "parent"];
+    var built = MODULES.filter(function (m) { return m.built || m.group !== "admin"; }).slice(0, 12);
+    var matrix = '<table class="matrix"><thead><tr><th></th>' + roles.map(function (r) {
+      return "<th>" + t(r) + "</th>";
+    }).join("") + "</tr></thead><tbody>" + built.map(function (m) {
+      return "<tr><td>" + L(m.en, m.ar) + "</td>" + roles.map(function (r) {
+        var ok = r === "admin" || ((r === "teacher") && m.id !== "users" && m.id !== "system") ||
+          ((r === "student" || r === "parent") && ["timetable", "messenger", "students", "attendance", "markbook"].indexOf(m.id) >= 0);
+        return "<td>" + (ok ? '<span class="tick">✓</span>' : '<span class="dash">–</span>') + "</td>";
+      }).join("") + "</tr>";
+    }).join("") + "</tbody></table>";
+    return '<div class="page">' +
+      '<section class="card"><h3 class="sub-label">' + t("schoolInfo") + "</h3>" +
+      '<div class="facts">' +
+      fact(t("schoolInfo"), L(D.school.nameEn, D.school.nameAr)) +
+      fact(t("academicYear"), D.school.year) +
+      fact(t("term"), nm(D.school.term)) +
+      fact(t("phone"), D.school.phone) +
+      fact(t("email"), D.school.email) +
+      "</div></section>" +
+      '<section class="card"><h3 class="sub-label">' + t("language") + "</h3>" +
+      '<div class="lang-row"><button class="btn ' + (lang === "en" ? "primary" : "ghost") + '" data-setlang="en">English</button>' +
+      '<button class="btn ' + (lang === "ar" ? "primary" : "ghost") + '" data-setlang="ar">العربية</button></div></section>' +
+      '<section class="card"><h3 class="sub-label">' + t("permissions") + "</h3>" + matrix + "</section>" +
+      '<p class="foot-note">' + t("dataNote") + "</p>" +
+      '<p class="foot-note">' + t("appName") + " · " + t("byline") + "<br>" + t("version") + " 0.1 · " + t("stage") + "</p>" +
+      "</div>";
+  }
+
+  /* ---------- soon ---------- */
+  function soonScreen(id) {
+    var m = MODULES.filter(function (x) { return x.id === id; })[0];
+    if (!m) return '<div class="page"><p class="empty">' + t("nobody") + "</p></div>";
+    return '<div class="page">' +
+      '<a class="back" href="#/home">' + icon("chevron", "back-ic") + t("back") + "</a>" +
+      '<section class="soon-card"><span class="mod-ic lg">' + icon(m.icon) + "</span>" +
+      "<h1>" + L(m.en, m.ar) + "</h1>" +
+      "<p>" + L(m.descEn, m.descAr) + "</p>" +
+      '<span class="chip">' + t("comingSoon") + "</span></section>" +
+      '<p class="foot-note">' + L("Stage 1 has students, classes, staff, form groups, timetable and accounts working. This module is next.",
+        "المرحلة الأولى فيها الطلبة والفصول والموظفين والجدول والحسابات شغالة. القسم ده هو اللي بعده.") + "</p></div>";
+  }
+
+  /* ---------- render ---------- */
+  function render() {
+    var r = route();
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    if (!session) {
+      app.innerHTML = loginScreen();
+      document.body.classList.remove("drawer-open");
+      return;
+    }
+    var inner;
+    if (r.path === "home") inner = homeScreen();
+    else if (r.path === "students") inner = studentsScreen();
+    else if (r.path === "student") inner = studentScreen(r.id || session.personId);
+    else if (r.path === "classes") inner = classesScreen();
+    else if (r.path === "class") inner = classScreen(r.id);
+    else if (r.path === "timetable") inner = timetableScreen();
+    else if (r.path === "staff") inner = staffScreen();
+    else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
+    else if (r.path === "settings") inner = settingsScreen();
+    else if (r.path === "soon") inner = soonScreen(r.id);
+    else inner = homeScreen();
+    app.innerHTML = shell(inner);
+    if (r.path !== "login") writeStore("alnoor.lastroute", "#/" + r.path + (r.id ? "/" + r.id : ""));
+  }
+
+  /* ---------- events ---------- */
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang]");
+    if (!el) return;
+    var a = el.getAttribute("data-action");
+    if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
+    if (a === "close-drawer") { document.body.classList.remove("drawer-open"); return; }
+    if (a === "lang") { setLang(lang === "ar" ? "en" : "ar"); return; }
+    if (a === "signout") { signOut(); return; }
+    if (el.hasAttribute("data-demo")) {
+      var u = el.getAttribute("data-demo");
+      var acc = D.accounts.filter(function (x) { return x.username === u; })[0];
+      if (acc) signIn(acc);
+      return;
+    }
+    if (el.hasAttribute("data-tab")) { ui.tab = el.getAttribute("data-tab"); render(); return; }
+    if (el.hasAttribute("data-setlang")) { setLang(el.getAttribute("data-setlang")); return; }
+  });
+  document.addEventListener("submit", function (e) {
+    var f = e.target.closest('[data-form="login"]');
+    if (!f) return;
+    e.preventDefault();
+    var acc = accountByLogin(f.username.value, f.password.value);
+    if (!acc) {
+      var err = document.getElementById("loginErr");
+      if (err) err.textContent = L("Wrong username or password", "اسم المستخدم أو كلمة السر غلط");
+      return;
+    }
+    signIn(acc);
+  });
+  function applyFilters() {
+    var q = (document.querySelector("[data-filter-text]") || {}).value || "";
+    var fg = (document.querySelector("[data-filter-fg]") || {}).value || "";
+    q = q.trim().toLowerCase();
+    var rows = document.querySelectorAll("[data-row]");
+    var shown = 0;
+    Array.prototype.forEach.call(rows, function (row) {
+      var okText = !q || row.getAttribute("data-name").indexOf(q) >= 0;
+      var okFg = !fg || row.getAttribute("data-fg") === fg;
+      var show = okText && okFg;
+      row.hidden = !show;
+      if (show) shown++;
+    });
+    var count = document.querySelector("[data-count]");
+    if (count) count.textContent = shown + " " + t("studentsCount");
+    var empty = document.querySelector("[data-empty]");
+    if (empty) empty.hidden = shown !== 0;
+  }
+  document.addEventListener("input", function (e) {
+    if (e.target.matches("[data-filter-text]")) applyFilters();
+  });
+  document.addEventListener("change", function (e) {
+    if (e.target.matches("[data-filter-fg]")) applyFilters();
+    if (e.target.matches("[data-fg-pick]")) { ui.fg = e.target.value; render(); }
+  });
+  window.addEventListener("hashchange", function () { document.body.classList.remove("drawer-open"); });
+
+  /* ---------- boot ---------- */
+  (function boot() {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    var q = new URLSearchParams(location.search);
+    var ql = q.get("lang");
+    if (ql === "ar" || ql === "en") lang = ql;
+    var qtab = q.get("tab");
+    if (qtab) ui.tab = qtab;
+    var demo = q.get("demo");
+    if (demo) {
+      var acc = D.accounts.filter(function (x) { return x.username === demo; })[0];
+      if (acc) session = acc;
+    }
+    if (!location.hash) location.hash = session ? "#/home" : "#/login";
+    render();
+  })();
+})();
+
+</script>
+</body>
+</html>
