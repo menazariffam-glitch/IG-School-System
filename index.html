@@ -697,6 +697,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     { id: "markbook", group: "assess", en: "Markbook", ar: "سجل الدرجات", icon: "chart",
       descEn: "Continuous academic records, visible to students and parents.",
       descAr: "تسجيل مستمر للدرجات، ظاهر للطلبة وأولياء الأمور.", built: true },
+    { id: "reports", group: "assess", en: "Reports", ar: "التقارير", icon: "file", built: true,
+      descEn: "Attendance, marks and student reports - export to PDF or Excel.",
+      descAr: "تقارير الحضور والدرجات والطالب - تصدير PDF أو Excel." },
     { id: "rubrics", group: "assess", en: "Rubrics", ar: "معايير التقييم", icon: "list",
       descEn: "Clickable rubrics and progress tracking over time.",
       descAr: "معايير تقييم تفاعلية ومتابعة التقدم." },
@@ -739,6 +742,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   ];
 
   var ICONS = {
+    download: "M12 3v12M7 11l5 5 5-5M5 21h14",
     book: "M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5V5.5zM20 18v3H6.5",
     building: "M4 21V6l7-3v18M11 21h9V9h-9M7 8v0M7 12v0M7 16v0M15 12v0M15 16v0",
     folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z",
@@ -864,14 +868,14 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports"].indexOf(r.path) >= 0) return moduleTitle(r.path);
     var map = { home: "home", students: "students", classes: "classes", timetable: "timetable", staff: "staff", users: "users", settings: "settings" };
     return t(map[r.path] || "home");
   }
   var ROUTE_FOR = {
     students: "students", staff: "staff", timetable: "timetable", formgroups: "classes", users: "users",
     attendance: "attendance", markbook: "markbook", planner: "planner", messenger: "messenger",
-    timetableadmin: "timetableadmin", schooladmin: "settings", system: "settings"
+    timetableadmin: "timetableadmin", schooladmin: "settings", system: "settings", reports: "reports"
   };
   function routeFor(m) { return m.built ? "#/" + (ROUTE_FOR[m.id] || m.id) : "#/soon/" + m.id; }
   function moduleTitle(id) {
@@ -1861,6 +1865,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "planner") inner = plannerScreen();
     else if (r.path === "messenger") inner = messengerScreen();
     else if (r.path === "timetableadmin") inner = timetableAdminScreen();
+    else if (r.path === "reports") inner = reportsScreen();
     else if (r.path === "soon") inner = soonScreen(r.id);
     else inner = homeScreen();
     app.innerHTML = shell(inner);
@@ -1876,6 +1881,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (a === "close-drawer") { document.body.classList.remove("drawer-open"); return; }
     if (a === "lang") { setLang(lang === "ar" ? "en" : "ar"); return; }
     if (a === "signout") { signOut(); return; }
+    if (el.hasAttribute("data-rpt")) { ui.rptType = el.getAttribute("data-rpt"); render(); return; }
+    if (a === "rpt-pdf") { printReport(); return; }
+    if (a === "rpt-xls") { exportExcel(); return; }
     if (a === "change-code") { SCHOOL_CODE = ""; LOCK = null; try { localStorage.removeItem("igs.code"); } catch (e) {} render(); return; }
     if (el.hasAttribute("data-owner")) {
       var act = el.getAttribute("data-owner"), oid = el.getAttribute("data-id");
@@ -2082,6 +2090,466 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   window.addEventListener("hashchange", function () { document.body.classList.remove("drawer-open"); });
 
   /* ---------- boot ---------- */
+/* ================= reports module (PDF + Excel) ================= */
+  var RPT_L = {
+    en: {
+      reports: "Reports", attendance: "Attendance", marks: "Marks", student: "Student",
+      classAttendance: "Class attendance report", classMarks: "Class marks report", studentReport: "Student report",
+      formGroup: "Form group", month: "Month", classLabel: "Class", studentLabel: "Student",
+      exportPdf: "Export PDF", exportXlsx: "Export Excel", printHint: "PDF opens the print sheet - choose Save as PDF.",
+      allMonths: "Whole year", reportDate: "Report date", term: "Term", preparedBy: "Prepared by",
+      studentH: "Student", present: "Present", late: "Late", absent: "Absent", days: "Days", rate: "Rate",
+      dailyRegister: "Daily register", followUp: "Follow-up", notes: "Notes", classTotal: "Class total",
+      attendanceRate: "Attendance rate", ofMarks: "of {n} marks", tutor: "Tutor", studentsN: "{n} students",
+      term1: "Term 1", term2: "Term 2", target: "Target", change: "Change", onTrack: "On track",
+      classAvgT1: "Class average · Term 1", classAvgT2: "Class average · Term 2", targetAvg: "Target average",
+      aboveTarget: "Above target", ofN: "of {n}", vsTarget: "Term 2 against target", targetLbl: "target {n}",
+      gradeBands: "Grade bands", bandsText: "A 90-100 · B 80-89 · C 70-79 · D 60-69 · E below 60. Target is set per student at the start of the year.",
+      subject: "Subject", average: "Average", bestSubject: "Best subject", needsWork: "Needs work",
+      plansHomework: "Recent plans and homework", tutorComment: "Tutor comment", attendanceLbl: "Attendance",
+      ofDays: "{n} of {d} days", subjectsN: "{n} subjects", noData: "No records for this selection.",
+      signatureTutor: "Form tutor", signatureHoy: "Head of year", signatureTeacher: "Subject teacher",
+      signatureHod: "Head of department", signatureParent: "Parent / guardian", signatureDate: "Date",
+      page: "Page {n} of {t}", logo: "School logo", generated: "Generated from IG School System",
+      commentPlaceholder: "Tutor comment goes here - written per student before printing.",
+      noPlans: "No plans recorded for this class yet.", yes: "Yes", no: "No", weekdaysNote: "Weekends and school holidays are not shown."
+    },
+    ar: {
+      reports: "التقارير", attendance: "الحضور", marks: "الدرجات", student: "الطالب",
+      classAttendance: "تقرير حضور فصل", classMarks: "تقرير درجات فصل", studentReport: "تقرير طالب",
+      formGroup: "الفصل", month: "الشهر", classLabel: "الحصة", studentLabel: "الطالب",
+      exportPdf: "تصدير PDF", exportXlsx: "تصدير Excel", printHint: "الـPDF بيفتح شاشة الطباعة - اختار حفظ كـ PDF.",
+      allMonths: "السنة كلها", reportDate: "تاريخ التقرير", term: "الفصل الدراسي", preparedBy: "أعدّه",
+      studentH: "الطالب", present: "حاضر", late: "متأخر", absent: "غايب", days: "أيام", rate: "النسبة",
+      dailyRegister: "السجل اليومي", followUp: "متابعة", notes: "ملاحظات", classTotal: "إجمالي الفصل",
+      attendanceRate: "نسبة الحضور", ofMarks: "من {n} تسجيل", tutor: "المرشد", studentsN: "{n} طالب",
+      term1: "الترم الأول", term2: "الترم الثاني", target: "الهدف", change: "الفرق", onTrack: "على المسار",
+      classAvgT1: "متوسط الفصل · الترم الأول", classAvgT2: "متوسط الفصل · الترم الثاني", targetAvg: "متوسط الهدف",
+      aboveTarget: "فوق الهدف", ofN: "من {n}", vsTarget: "الترم الثاني مقابل الهدف", targetLbl: "الهدف {n}",
+      gradeBands: "شرائح التقدير", bandsText: "أ ٩٠-١٠٠ · ب ٨٠-٨٩ · ج ٧٠-٧٩ · د ٦٠-٦٩ · ه أقل من ٦٠. الهدف بيتحدد لكل طالب في أول السنة.",
+      subject: "المادة", average: "المتوسط", bestSubject: "أفضل مادة", needsWork: "محتاج تقوية",
+      plansHomework: "آخر الخطط والواجبات", tutorComment: "تعليق المرشد", attendanceLbl: "الحضور",
+      ofDays: "{n} من {d} يوم", subjectsN: "{n} مواد", noData: "مفيش سجلات للاختيار ده.",
+      signatureTutor: "المرشد", signatureHoy: "رئيس الصف", signatureTeacher: "مدرس المادة",
+      signatureHod: "رئيس القسم", signatureParent: "ولي الأمر", signatureDate: "التاريخ",
+      page: "صفحة {n} من {t}", logo: "شعار المدرسة", generated: "منظّم من IG School System",
+      commentPlaceholder: "تعليق المرشد بيتكتب هنا لكل طالب قبل الطباعة.",
+      noPlans: "مفيش خطط مسجلة للحصة دي لسه.", yes: "نعم", no: "لا", weekdaysNote: "أيام الأجازات مش ظاهرة."
+    }
+  };
+  function rl(k, vars) {
+    var s = (RPT_L[lang] && RPT_L[lang][k]) || RPT_L.en[k] || k;
+    if (vars) Object.keys(vars).forEach(function (v) { s = s.replace("{" + v + "}", vars[v]); });
+    return s;
+  }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  /* ---- data ---- */
+  function attRowsFor(studentId) {
+    var map = {};
+    (D.attendance[studentId] || []).forEach(function (r) { map[r.date] = r.state; });
+    Object.keys(DB.attendance || {}).forEach(function (fg) {
+      Object.keys(DB.attendance[fg] || {}).forEach(function (dt) {
+        var reg = DB.attendance[fg][dt];
+        if (reg && reg[studentId]) map[dt] = reg[studentId];
+      });
+    });
+    return Object.keys(map).sort().map(function (d) { return { date: d, state: map[d] }; });
+  }
+  function attMonths() {
+    var seen = {};
+    D.students.forEach(function (s) {
+      attRowsFor(s.id).forEach(function (r) { if (r.date) seen[r.date.slice(0, 7)] = 1; });
+    });
+    return Object.keys(seen).sort().reverse();
+  }
+  function monthName(key) {
+    var p = key.split("-");
+    var names = lang === "ar"
+      ? ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+      : ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    return names[Number(p[1]) - 1] + " " + p[0];
+  }
+  function attFor(studentId, month) {
+    return attRowsFor(studentId).filter(function (r) { return !month || r.date.slice(0, 7) === month; });
+  }
+  function reportAttendanceData(fgId, month) {
+    var fg = fgById(fgId) || D.formGroups[0];
+    var kids = studentsIn(fg.id);
+    var daySet = {};
+    var rows = kids.map(function (s) {
+      var rs = attFor(s.id, month);
+      var p = 0, l = 0, a = 0;
+      rs.forEach(function (r) { if (r.state === "P") p++; else if (r.state === "A") a++; else l++; });
+      var map = {};
+      rs.forEach(function (r) { map[r.date] = r.state; daySet[r.date] = 1; });
+      return { id: s.id, name: personName(s), p: p, l: l, a: a, total: rs.length, rate: rs.length ? Math.round((p / rs.length) * 100) : 0, days: map };
+    });
+    var days = Object.keys(daySet).sort();
+    var totals = { p: 0, l: 0, a: 0, total: 0 };
+    rows.forEach(function (r) { totals.p += r.p; totals.l += r.l; totals.a += r.a; totals.total += r.total; });
+    totals.rate = totals.total ? Math.round((totals.p / totals.total) * 100) : 0;
+    return { fg: fg, rows: rows, days: days, totals: totals, month: month };
+  }
+  function reportMarksData(classId) {
+    var list = myClassList();
+    var c = classById(classId) || list[0] || D.classes[0];
+    var sub = subjectById(c.subject);
+    var kids = studentsOfClass(c);
+    var rows = kids.map(function (s) {
+      var m = marksFor(s.id)[sub.id] || { term1: 0, term2: 0, target: 0 };
+      var ch = Number(m.term2) - Number(m.term1);
+      return { id: s.id, name: personName(s), term1: Number(m.term1), term2: Number(m.term2), target: Number(m.target), change: ch, onTrack: Number(m.term2) >= Number(m.target) };
+    });
+    var n = rows.length || 1;
+    var avg = { term1: 0, term2: 0, target: 0 };
+    rows.forEach(function (r) { avg.term1 += r.term1; avg.term2 += r.term2; avg.target += r.target; });
+    avg.term1 = Math.round(avg.term1 / n); avg.term2 = Math.round(avg.term2 / n); avg.target = Math.round(avg.target / n);
+    var above = rows.filter(function (r) { return r.onTrack; }).length;
+    return { cls: c, subject: sub, rows: rows, avg: avg, above: above };
+  }
+  function reportStudentData(studentId) {
+    var st = studentById(studentId) || studentById(session.personId) || D.students[0];
+    var rs = attRowsFor(st.id);
+    var p = 0, l = 0, a = 0;
+    rs.forEach(function (r) { if (r.state === "P") p++; else if (r.state === "A") a++; else l++; });
+    var marks = D.subjects.filter(function (s) { return (marksFor(st.id) || {})[s.id]; }).map(function (s) {
+      var m = marksFor(st.id)[s.id];
+      return { name: nm(s), term1: Number(m.term1), term2: Number(m.term2), target: Number(m.target), change: Number(m.term2) - Number(m.term1) };
+    });
+    var sum = 0;
+    marks.forEach(function (m) { sum += m.term2; });
+    var avg = marks.length ? Math.round(sum / marks.length) : 0;
+    var best = marks.slice().sort(function (x, y) { return y.term2 - x.term2; })[0] || null;
+    var worst = marks.slice().sort(function (x, y) { return x.term2 - y.term2; })[0] || null;
+    var fg = fgById(st.formGroup);
+    var plans = [];
+    D.classes.filter(function (c) { return c.formGroup === st.formGroup; }).forEach(function (c) {
+      plansFor(c.id).forEach(function (p2) { plans.push({ date: p2.date, title: p2.title, notes: p2.notes, homework: p2.homework, subject: nm(subjectById(c.subject)) }); });
+    });
+    plans.sort(function (x, y) { return x.date < y.date ? 1 : -1; });
+    return {
+      st: st, name: personName(st), fg: fg, p: p, l: l, a: a, total: rs.length,
+      rate: rs.length ? Math.round((p / rs.length) * 100) : 0,
+      marks: marks, avg: avg, best: best, worst: worst, plans: plans.slice(0, 3)
+    };
+  }
+
+  /* ---- document builders (A4 print sheets) ---- */
+  var RPT_CSS = ''
+    + '@page{size:A4;margin:0}*{box-sizing:border-box}'
+    + 'body{margin:0;font-family:"Liberation Sans","DejaVu Sans",Arial,sans-serif;color:#10231f;background:#fff}'
+    + '.sheet{width:210mm;min-height:297mm;padding:14mm 13mm 10mm;display:flex;flex-direction:column}'
+    + '.head{display:flex;align-items:flex-start;justify-content:space-between;border-bottom:2px solid #0f766e;padding-bottom:6mm;gap:6mm}'
+    + '.brand{display:flex;gap:4mm;align-items:center}'
+    + '.logo{width:16mm;height:16mm;border:1px dashed #b9c7c4;border-radius:3mm;display:flex;align-items:center;justify-content:center;font-size:6.5pt;color:#8b9a96;text-align:center;line-height:1.2;padding:1mm}'
+    + '.crest{width:14mm;height:14mm;border-radius:3.5mm;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:15pt;font-weight:700}'
+    + '.school{font-size:15pt;font-weight:700;line-height:1.15}.school small{display:block;font-size:8pt;font-weight:400;color:#6b7c78;margin-top:1mm}'
+    + '.meta{text-align:right;font-size:8.4pt;color:#6b7c78;line-height:1.5}.meta b{color:#10231f;font-weight:600}'
+    + '.title{margin-top:6mm}.title h1{font-size:16pt;margin:0 0 1.5mm}.title .sub{font-size:9pt;color:#6b7c78}'
+    + '.chips{display:flex;gap:2mm;margin-top:3mm;flex-wrap:wrap}'
+    + '.chip{font-size:8pt;padding:1.1mm 2.6mm;border-radius:99px;background:#e3f2ef;color:#0b5d57;font-weight:600}'
+    + '.chip.q{background:#f1f4f3;color:#465955}'
+    + '.body{margin-top:5mm;flex:1}'
+    + 'table{width:100%;border-collapse:collapse;font-size:9pt}'
+    + 'th{text-align:left;font-size:7.4pt;letter-spacing:.5px;text-transform:uppercase;color:#6b7c78;font-weight:700;padding:0 2mm 2.4mm;border-bottom:1px solid #dfe7e5}'
+    + 'td{padding:2.5mm 2mm;border-bottom:1px solid #eef2f1}'
+    + 'tr:nth-child(even) td{background:#fafcfb}'
+    + 'td.name{font-weight:600}td.num,th.num{text-align:center}'
+    + 'tfoot td{border-top:2px solid #0f766e;border-bottom:none;font-weight:700;background:#f4faf8!important;padding-top:2.8mm}'
+    + '.ok{color:#15803d;font-weight:600}.warn{color:#b45309;font-weight:600}.bad{color:#b91c1c;font-weight:600}'
+    + '.summary{display:flex;gap:3mm;margin-bottom:5mm}'
+    + '.card{flex:1;border:1px solid #e2e9e7;border-radius:4mm;padding:3.2mm 3.6mm}'
+    + '.card .k{font-size:7.2pt;letter-spacing:.5px;text-transform:uppercase;color:#6b7c78;font-weight:700}'
+    + '.card .v{font-size:14pt;font-weight:700;margin-top:1mm}.card .v small{font-size:7.6pt;font-weight:500;color:#6b7c78}'
+    + 'h2.sec{font-size:9pt;letter-spacing:.5px;text-transform:uppercase;color:#0b5d57;margin:6mm 0 2.5mm}'
+    + '.grid th,.grid td{padding:1.9mm .4mm;text-align:center;font-size:7pt}'
+    + '.grid th{font-size:6.4pt;letter-spacing:0;text-transform:none}'
+    + '.grid td.nm{text-align:left;font-weight:600;font-size:8.2pt;padding-left:2mm;width:40mm}'
+    + '.grid td.tot{font-weight:700;font-size:7.8pt;border-left:1px solid #dfe7e5}'
+    + '.p2{color:#15803d;font-weight:700}.l2{color:#b45309;font-weight:700}.a2{color:#b91c1c;font-weight:700}'
+    + '.bars{margin-top:1mm}.bar-row{display:flex;align-items:center;gap:3mm;padding:2mm 0;border-bottom:1px solid #eef2f1;font-size:8.4pt}'
+    + '.bar-row .nm{width:34mm;font-weight:600;flex:none}'
+    + '.bar-track{position:relative;flex:1;height:4.6mm;background:#f1f4f3;border-radius:3mm;overflow:hidden}'
+    + '.bar-fill{position:absolute;left:0;top:0;bottom:0;background:#0f766e;border-radius:3mm}'
+    + '.bar-fill.warn{background:#b45309}'
+    + '.bar-target{position:absolute;top:-1mm;bottom:-1mm;width:.6mm;background:#10231f;opacity:.55}'
+    + '.bar-row .v{width:12mm;text-align:right;font-weight:700;flex:none}'
+    + '.bar-row .t{width:16mm;text-align:right;color:#6b7c78;flex:none;font-size:7.8pt}'
+    + '.note{font-size:8.2pt;color:#465955;line-height:1.6}'
+    + '.plans .row{padding:2.6mm 0;border-bottom:1px solid #eef2f1;display:flex;gap:4mm}'
+    + '.plans .d{width:22mm;color:#6b7c78;font-size:8pt;flex:none}.plans .t b{display:block;margin-bottom:.7mm}.plans .t span{color:#465955;font-size:8.2pt}'
+    + '.sign{margin-top:8mm;display:flex;gap:10mm;font-size:8.2pt;color:#6b7c78}.sign div{flex:1;border-top:1px solid #c9d4d1;padding-top:2mm}'
+    + '.foot{margin-top:5mm;padding-top:3mm;border-top:1px solid #e2e9e7;display:flex;justify-content:space-between;font-size:7.4pt;color:#8b9a96}';
+  var RPT_CSS_RTL = 'body{direction:rtl}.head{direction:rtl}.meta{text-align:left}.school,.title{direction:rtl}'
+    + 'th{text-align:right}td.num,th.num{text-align:center}.grid td.nm{text-align:right;padding-right:2mm;padding-left:0}'
+    + '.bar-row .v{text-align:left}.bar-row .t{text-align:left}.sign{direction:rtl}';
+
+  function rptHead(kind, sub, chips) {
+    var today = fmtDate(todayISO());
+    return '<div class="head">' +
+      '<div class="brand"><div class="logo">' + esc(rl("logo")) + '</div>' +
+      '<div class="school">' + esc(L(D.school.nameEn, D.school.nameAr)) + '<small>' + esc(t("appName")) + '</small></div></div>' +
+      '<div class="meta">' + esc(rl("reportDate")) + ' <b>' + esc(today) + '</b><br>' +
+      esc(rl("term")) + ' <b>' + esc(nm(D.school.term) + " · " + D.school.year) + '</b><br>' +
+      esc(rl("preparedBy")) + ' <b>' + esc(nm(session.name)) + '</b></div></div>' +
+      '<div class="title"><h1>' + esc(rl(kind)) + '</h1><div class="sub">' + esc(sub) + '</div>' +
+      '<div class="chips">' + chips.map(function (c, i) { return '<span class="chip' + (i ? " q" : "") + '">' + esc(c) + '</span>'; }).join("") + '</div></div>';
+  }
+  function rptFoot() {
+    return '<div class="foot"><span>' + esc(L(D.school.nameEn, D.school.nameAr)) + " · " + esc(t("appName")) + '</span><span>' + esc(rl("page", { n: 1, t: 1 })) + '</span></div>';
+  }
+  function rptSign(a, b) {
+    return '<div class="sign"><div>' + esc(rl(a)) + '</div><div>' + esc(rl(b)) + '</div><div>' + esc(rl("signatureDate")) + '</div></div>';
+  }
+
+  function docAttendance(fgId, month) {
+    var d = reportAttendanceData(fgId, month);
+    var monthTxt = month ? monthName(month) : rl("allMonths");
+    var chips = [nm(d.fg), rl("tutor") + ": " + personName(staffById(d.fg.tutor)), rl("studentsN", { n: d.rows.length })];
+    var body = '<div class="summary">' +
+      '<div class="card"><div class="k">' + esc(rl("attendanceRate")) + '</div><div class="v">' + d.totals.rate + '% <small>' + esc(rl("ofMarks", { n: d.totals.total })) + '</small></div></div>' +
+      '<div class="card"><div class="k">' + esc(rl("present")) + '</div><div class="v">' + d.totals.p + '</div></div>' +
+      '<div class="card"><div class="k">' + esc(rl("late")) + '</div><div class="v">' + d.totals.l + '</div></div>' +
+      '<div class="card"><div class="k">' + esc(rl("absent")) + '</div><div class="v">' + d.totals.a + '</div></div></div>';
+    body += '<table><thead><tr><th style="width:40%">' + esc(rl("studentH")) + '</th><th class="num">' + esc(rl("present")) + '</th><th class="num">' + esc(rl("late")) + '</th><th class="num">' + esc(rl("absent")) + '</th><th class="num">' + esc(rl("days")) + '</th><th class="num">' + esc(rl("rate")) + '</th></tr></thead><tbody>';
+    if (!d.rows.length) body += '<tr><td colspan="6">' + esc(rl("noData")) + '</td></tr>';
+    d.rows.forEach(function (r) {
+      body += '<tr><td class="name">' + esc(r.name) + '</td>' +
+        '<td class="num ok">' + r.p + '</td><td class="num ' + (r.l ? "warn" : "") + '">' + r.l + '</td><td class="num ' + (r.a ? "bad" : "") + '">' + r.a + '</td>' +
+        '<td class="num">' + r.total + '</td><td class="num ' + (r.rate < 85 ? "warn" : "ok") + '">' + r.rate + '%</td></tr>';
+    });
+    body += '</tbody><tfoot><tr><td>' + esc(rl("classTotal")) + '</td><td class="num">' + d.totals.p + '</td><td class="num">' + d.totals.l + '</td><td class="num">' + d.totals.a + '</td><td class="num">' + d.totals.total + '</td><td class="num">' + d.totals.rate + '%</td></tr></tfoot></table>';
+    if (d.days.length) {
+      var shown = d.days.slice(0, 24);
+      body += '<h2 class="sec">' + esc(rl("dailyRegister")) + '</h2><table class="grid"><thead><tr><th class="nm" style="text-align:inherit">' + esc(rl("studentH")) + '</th>';
+      shown.forEach(function (dt) { body += '<th>' + Number(dt.slice(8, 10)) + '</th>'; });
+      body += '<th>P</th><th>L</th><th>A</th></tr></thead><tbody>';
+      d.rows.forEach(function (r) {
+        body += '<tr><td class="nm">' + esc(r.name) + '</td>';
+        shown.forEach(function (dt) {
+          var stt = r.days[dt];
+          var cls = stt === "A" ? "a2" : stt === "L" ? "l2" : stt === "P" ? "p2" : "";
+          body += '<td class="' + cls + '">' + (stt || "") + '</td>';
+        });
+        body += '<td class="tot p2">' + r.p + '</td><td class="tot l2">' + r.l + '</td><td class="tot a2">' + r.a + '</td></tr>';
+      });
+      body += '</tbody></table><div class="note" style="margin-top:2mm;font-size:7.4pt;color:#8b9a96">' + esc(rl("weekdaysNote")) + '</div>';
+    }
+    var low = d.rows.filter(function (r) { return r.rate < 85; });
+    if (low.length) {
+      body += '<h2 class="sec">' + esc(rl("followUp")) + '</h2><div class="note">' +
+        low.map(function (r) { return esc(r.name) + " — " + r.rate + "% (" + r.a + " " + rl("absent").toLowerCase() + ", " + r.l + " " + rl("late").toLowerCase() + ")"; }).join("<br>") + '</div>';
+    }
+    body += rptSign("signatureTutor", "signatureHoy");
+    return '<!DOCTYPE html><html lang="' + lang + '" dir="' + (lang === "ar" ? "rtl" : "ltr") + '"><head><meta charset="utf-8"><title>' +
+      esc(rl("classAttendance")) + '</title><style>' + RPT_CSS + (lang === "ar" ? RPT_CSS_RTL : "") + '</style></head><body><div class="sheet">' +
+      rptHead("classAttendance", nm(d.fg) + " · " + monthTxt + " · " + d.days.length + " " + rl("days").toLowerCase(), chips) +
+      '<div class="body">' + body + '</div>' + rptFoot() + '</div></body></html>';
+  }
+
+  function docMarks(classId) {
+    var d = reportMarksData(classId);
+    var chips = [nm(d.subject), nm(fgById(d.cls.formGroup) || { en: "", ar: "" }), rl("studentsN", { n: d.rows.length })];
+    var body = '<div class="summary">' +
+      '<div class="card"><div class="k">' + esc(rl("classAvgT1")) + '</div><div class="v">' + d.avg.term1 + ' <small>/ 100</small></div></div>' +
+      '<div class="card"><div class="k">' + esc(rl("classAvgT2")) + '</div><div class="v">' + d.avg.term2 + ' <small>/ 100</small></div></div>' +
+      '<div class="card"><div class="k">' + esc(rl("targetAvg")) + '</div><div class="v">' + d.avg.target + ' <small>/ 100</small></div></div>' +
+      '<div class="card"><div class="k">' + esc(rl("aboveTarget")) + '</div><div class="v">' + d.above + ' <small>' + esc(rl("ofN", { n: d.rows.length })) + '</small></div></div></div>';
+    body += '<table><thead><tr><th style="width:34%">' + esc(rl("studentH")) + '</th><th class="num">' + esc(rl("term1")) + '</th><th class="num">' + esc(rl("term2")) + '</th><th class="num">' + esc(rl("target")) + '</th><th class="num">' + esc(rl("change")) + '</th><th class="num">' + esc(rl("onTrack")) + '</th></tr></thead><tbody>';
+    if (!d.rows.length) body += '<tr><td colspan="6">' + esc(rl("noData")) + '</td></tr>';
+    d.rows.forEach(function (r) {
+      body += '<tr><td class="name">' + esc(r.name) + '</td><td class="num">' + r.term1 + '</td><td class="num">' + r.term2 + '</td><td class="num">' + r.target + '</td>' +
+        '<td class="num ' + (r.change < 0 ? "bad" : "ok") + '">' + (r.change > 0 ? "+" : "") + r.change + '</td>' +
+        '<td class="num ' + (r.onTrack ? "ok" : "warn") + '">' + esc(r.onTrack ? rl("yes") : rl("no")) + '</td></tr>';
+    });
+    var chAvg = Math.round((d.avg.term2 - d.avg.term1) * 10) / 10;
+    body += '</tbody><tfoot><tr><td>' + esc(rl("average")) + '</td><td class="num">' + d.avg.term1 + '</td><td class="num">' + d.avg.term2 + '</td><td class="num">' + d.avg.target + '</td><td class="num">' + (chAvg > 0 ? "+" : "") + chAvg + '</td><td class="num">' + d.above + ' / ' + d.rows.length + '</td></tr></tfoot></table>';
+    if (d.rows.length) {
+      body += '<h2 class="sec">' + esc(rl("vsTarget")) + '</h2><div class="bars">';
+      d.rows.forEach(function (r) {
+        var pct = Math.max(0, Math.min(100, r.term2));
+        var tgt = Math.max(0, Math.min(100, r.target));
+        body += '<div class="bar-row"><span class="nm">' + esc(r.name) + '</span><span class="bar-track"><span class="bar-fill' + (r.onTrack ? "" : " warn") + '" style="width:' + pct + '%"></span><span class="bar-target" style="left:' + tgt + '%"></span></span><span class="v">' + r.term2 + '</span><span class="t">' + esc(rl("targetLbl", { n: r.target })) + '</span></div>';
+      });
+      body += '</div>';
+    }
+    body += '<h2 class="sec">' + esc(rl("gradeBands")) + '</h2><div class="note">' + esc(rl("bandsText")) + '</div>';
+    body += rptSign("signatureTeacher", "signatureHod");
+    return '<!DOCTYPE html><html lang="' + lang + '" dir="' + (lang === "ar" ? "rtl" : "ltr") + '"><head><meta charset="utf-8"><title>' +
+      esc(rl("classMarks")) + '</title><style>' + RPT_CSS + (lang === "ar" ? RPT_CSS_RTL : "") + '</style></head><body><div class="sheet">' +
+      rptHead("classMarks", nm(d.subject) + " · " + nm(fgById(d.cls.formGroup) || { en: "", ar: "" }) + " · " + rl("term1") + " + " + rl("term2"), chips) +
+      '<div class="body">' + body + '</div>' + rptFoot() + '</div></body></html>';
+  }
+
+  function docStudent(studentId) {
+    var d = reportStudentData(studentId);
+    var chips = [rl("studentLabel") + " " + d.st.id, nm(d.fg || { en: "", ar: "" }), rl("tutor") + ": " + personName(staffById((d.fg || {}).tutor))];
+    var body = '<div class="summary">' +
+      '<div class="card"><div class="k">' + esc(rl("attendanceLbl")) + '</div><div class="v">' + d.rate + '% <small>' + esc(rl("ofDays", { n: d.p, d: d.total })) + '</small></div></div>' +
+      '<div class="card"><div class="k">' + esc(rl("average")) + '</div><div class="v">' + d.avg + ' <small>' + esc(rl("subjectsN", { n: d.marks.length })) + '</small></div></div>' +
+      '<div class="card"><div class="k">' + esc(rl("bestSubject")) + '</div><div class="v">' + (d.best ? d.best.term2 : "-") + ' <small>' + esc(d.best ? d.best.name : "") + '</small></div></div>' +
+      '<div class="card"><div class="k">' + esc(rl("needsWork")) + '</div><div class="v">' + (d.worst ? d.worst.term2 : "-") + ' <small>' + esc(d.worst ? d.worst.name : "") + '</small></div></div></div>';
+    body += '<h2 class="sec">' + esc(rl("marks")) + '</h2><table><thead><tr><th style="width:38%">' + esc(rl("subject")) + '</th><th class="num">' + esc(rl("term1")) + '</th><th class="num">' + esc(rl("term2")) + '</th><th class="num">' + esc(rl("target")) + '</th><th class="num">' + esc(rl("change")) + '</th></tr></thead><tbody>';
+    if (!d.marks.length) body += '<tr><td colspan="5">' + esc(rl("noData")) + '</td></tr>';
+    d.marks.forEach(function (m) {
+      body += '<tr><td class="name">' + esc(m.name) + '</td><td class="num">' + m.term1 + '</td><td class="num">' + m.term2 + '</td><td class="num">' + m.target + '</td><td class="num ' + (m.change < 0 ? "bad" : "ok") + '">' + (m.change > 0 ? "+" : "") + m.change + '</td></tr>';
+    });
+    var t1 = 0, t2 = 0, tg = 0;
+    d.marks.forEach(function (m) { t1 += m.term1; t2 += m.term2; tg += m.target; });
+    var n = d.marks.length || 1;
+    body += '</tbody><tfoot><tr><td>' + esc(rl("average")) + '</td><td class="num">' + Math.round(t1 / n) + '</td><td class="num">' + Math.round(t2 / n) + '</td><td class="num">' + Math.round(tg / n) + '</td><td class="num"></td></tr></tfoot></table>';
+    body += '<h2 class="sec">' + esc(rl("plansHomework")) + '</h2>';
+    if (d.plans.length) {
+      body += '<div class="plans">' + d.plans.map(function (p) {
+        return '<div class="row"><div class="d">' + esc(fmtDate(p.date)) + '</div><div class="t"><b>' + esc(p.subject + " · " + p.title) + '</b><span>' + esc((p.notes || "") + (p.homework ? " · " + p.homework : "")) + '</span></div></div>';
+      }).join("") + '</div>';
+    } else {
+      body += '<div class="note">' + esc(rl("noPlans")) + '</div>';
+    }
+    body += '<h2 class="sec">' + esc(rl("tutorComment")) + '</h2><div class="note">' + esc(rl("commentPlaceholder")) + '</div>';
+    body += rptSign("signatureTutor", "signatureParent");
+    return '<!DOCTYPE html><html lang="' + lang + '" dir="' + (lang === "ar" ? "rtl" : "ltr") + '"><head><meta charset="utf-8"><title>' +
+      esc(rl("studentReport")) + '</title><style>' + RPT_CSS + (lang === "ar" ? RPT_CSS_RTL : "") + '</style></head><body><div class="sheet">' +
+      rptHead("studentReport", d.name + " · " + nm(d.fg || { en: "", ar: "" }), chips) +
+      '<div class="body">' + body + '</div>' + rptFoot() + '</div></body></html>';
+  }
+
+  /* ---- exports ---- */
+  function currentReportHtml() {
+    if (ui.rptType === "marks") return docMarks(ui.rptClass);
+    if (ui.rptType === "student") return docStudent(ui.rptStudent);
+    return docAttendance(ui.rptFg, ui.rptMonth);
+  }
+  function printReport() {
+    var html = currentReportHtml();
+    var f = document.getElementById("rptFrame");
+    if (!f) {
+      f = document.createElement("iframe");
+      f.id = "rptFrame";
+      f.style.cssText = "position:fixed;left:-9999px;top:0;width:210mm;height:297mm;border:0";
+      document.body.appendChild(f);
+    }
+    var doc = f.contentWindow.document;
+    doc.open(); doc.write(html); doc.close();
+    setTimeout(function () { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} }, 350);
+  }
+  function saveBlob(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name; a.style.display = "none";
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.parentNode.removeChild(a); }, 1500);
+  }
+  function xlCell(v) { return String(v == null ? "" : v); }
+  function xlTable(headers, rows, title, sub) {
+    var h = '<table border="1"><tr><td colspan="' + headers.length + '"><b>' + esc(L(D.school.nameEn, D.school.nameAr)) + '</b></td></tr>' +
+      '<tr><td colspan="' + headers.length + '">' + esc(title) + '</td></tr>' +
+      '<tr><td colspan="' + headers.length + '">' + esc(sub) + '</td></tr><tr></tr><tr>';
+    headers.forEach(function (x) { h += '<th>' + esc(x) + '</th>'; });
+    h += '</tr>';
+    rows.forEach(function (r) {
+      h += '<tr>';
+      r.forEach(function (c) { h += '<td>' + esc(xlCell(c)) + '</td>'; });
+      h += '</tr>';
+    });
+    return h + '</table>';
+  }
+  function exportExcel() {
+    var name = "report";
+    var table = "";
+    if (ui.rptType === "marks") {
+      var dm = reportMarksData(ui.rptClass);
+      name = "marks-" + nm(dm.subject).replace(/\s+/g, "-").toLowerCase();
+      table = xlTable([rl("studentH"), rl("term1"), rl("term2"), rl("target"), rl("change"), rl("onTrack")],
+        dm.rows.map(function (r) { return [r.name, r.term1, r.term2, r.target, r.change, r.onTrack ? rl("yes") : rl("no")]; })
+          .concat([[rl("average"), dm.avg.term1, dm.avg.term2, dm.avg.target, Math.round((dm.avg.term2 - dm.avg.term1) * 10) / 10, dm.above + " / " + dm.rows.length]]),
+        rl("classMarks"), nm(dm.subject) + " · " + nm(fgById(dm.cls.formGroup) || { en: "", ar: "" }) + " · " + fmtDate(todayISO()));
+    } else if (ui.rptType === "student") {
+      var ds = reportStudentData(ui.rptStudent);
+      name = "student-" + ds.name.replace(/\s+/g, "-").toLowerCase();
+      table = xlTable([rl("subject"), rl("term1"), rl("term2"), rl("target"), rl("change")],
+        ds.marks.map(function (m) { return [m.name, m.term1, m.term2, m.target, m.change]; }),
+        rl("studentReport"), ds.name + " · " + nm(ds.fg || { en: "", ar: "" }) + " · " + rl("attendanceLbl") + " " + ds.rate + "% (" + ds.p + "/" + ds.total + ")");
+      table += '<br>' + xlTable([rl("plansHomework")], ds.plans.map(function (p) { return [fmtDate(p.date) + " · " + p.subject + " · " + p.title + " · " + (p.notes || "") + (p.homework ? " · " + p.homework : "")]; }), "", "");
+    } else {
+      var da = reportAttendanceData(ui.rptFg, ui.rptMonth);
+      name = "attendance-" + (ui.rptMonth || "all");
+      table = xlTable([rl("studentH"), rl("present"), rl("late"), rl("absent"), rl("days"), rl("rate") + " %"],
+        da.rows.map(function (r) { return [r.name, r.p, r.l, r.a, r.total, r.rate]; })
+          .concat([[rl("classTotal"), da.totals.p, da.totals.l, da.totals.a, da.totals.total, da.totals.rate]]),
+        rl("classAttendance"), nm(da.fg) + " · " + (ui.rptMonth ? monthName(ui.rptMonth) : rl("allMonths")) + " · " + fmtDate(todayISO()));
+      if (da.days.length) {
+        table += '<br>' + xlTable([rl("studentH")].concat(da.days.map(function (dt) { return Number(dt.slice(8, 10)); })),
+          da.rows.map(function (r) { return [r.name].concat(da.days.map(function (dt) { return r.days[dt] || ""; })); }), rl("dailyRegister"), "");
+      }
+    }
+    var html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">' +
+      '<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>' + esc(name) + '</x:Name>' +
+      '<x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->' +
+      '</head><body>' + table + '</body></html>';
+    saveBlob(new Blob(["\ufeff" + html], { type: "application/vnd.ms-excel;charset=utf-8" }), name + ".xls");
+  }
+
+  /* ---- screen ---- */
+  function reportsScreen() {
+    var type = ui.rptType || "attendance";
+    if (!ui.rptFg) ui.rptFg = myFormGroups()[0] ? myFormGroups()[0].id : D.formGroups[0].id;
+    if (!ui.rptMonth && attMonths().length) ui.rptMonth = attMonths()[0];
+    if (!ui.rptClass) ui.rptClass = (myClassList()[0] || D.classes[0]).id;
+    if (!ui.rptStudent) ui.rptStudent = (session.role === "student" || session.role === "parent") ? session.personId : (studentsIn(ui.rptFg)[0] || D.students[0]).id;
+    var tabs = [["attendance", rl("attendance")], ["marks", rl("marks")], ["student", rl("student")]].map(function (x) {
+      return '<button class="btn ' + (type === x[0] ? "primary" : "ghost") + ' sm" data-rpt="' + x[0] + '">' + esc(x[1]) + "</button>";
+    }).join(" ");
+    var filters = "";
+    if (type === "attendance") {
+      filters = '<div class="tools"><select class="select wide" data-rpt-fg>' +
+        myFormGroups().map(function (f) { return '<option value="' + f.id + '"' + (f.id === ui.rptFg ? " selected" : "") + '>' + esc(nm(f)) + "</option>"; }).join("") +
+        '</select><select class="select wide" data-rpt-month><option value="">' + esc(rl("allMonths")) + "</option>" +
+        attMonths().map(function (m) { return '<option value="' + m + '"' + (m === ui.rptMonth ? " selected" : "") + ">" + esc(monthName(m)) + "</option>"; }).join("") +
+        "</select></div>";
+    } else if (type === "marks") {
+      filters = '<div class="tools"><select class="select wide" data-rpt-class>' +
+        myClassList().map(function (c) {
+          return '<option value="' + c.id + '"' + (c.id === ui.rptClass ? " selected" : "") + ">" + esc(nm(subjectById(c.subject)) + " · " + nm(fgById(c.formGroup) || { en: "", ar: "" })) + "</option>";
+        }).join("") + "</select></div>";
+    } else {
+      var kids = session.role === "student" || session.role === "parent" ? [studentById(session.personId)] : studentsIn(ui.rptFg);
+      filters = '<div class="tools"><select class="select wide" data-rpt-fg>' +
+        myFormGroups().map(function (f) { return '<option value="' + f.id + '"' + (f.id === ui.rptFg ? " selected" : "") + ">" + esc(nm(f)) + "</option>"; }).join("") +
+        '</select><select class="select wide" data-rpt-student>' +
+        kids.filter(Boolean).map(function (s) { return '<option value="' + s.id + '"' + (s.id === ui.rptStudent ? " selected" : "") + ">" + esc(personName(s)) + "</option>"; }).join("") +
+        "</select></div>";
+    }
+    var preview = "";
+    if (type === "attendance") {
+      var da = reportAttendanceData(ui.rptFg, ui.rptMonth);
+      preview = "<p class=\"foot-note\">" + esc(nm(da.fg) + " · " + (ui.rptMonth ? monthName(ui.rptMonth) : rl("allMonths")) + " · " + rl("studentsN", { n: da.rows.length }) + " · " + rl("attendanceRate") + " " + da.totals.rate + "%") + "</p>";
+    } else if (type === "marks") {
+      var dm = reportMarksData(ui.rptClass);
+      preview = "<p class=\"foot-note\">" + esc(nm(dm.subject) + " · " + nm(fgById(dm.cls.formGroup) || { en: "", ar: "" }) + " · " + rl("average") + " " + dm.avg.term2 + " / 100") + "</p>";
+    } else {
+      var ds = reportStudentData(ui.rptStudent);
+      preview = "<p class=\"foot-note\">" + esc(ds.name + " · " + nm(ds.fg || { en: "", ar: "" }) + " · " + rl("attendanceLbl") + " " + ds.rate + "% · " + rl("average") + " " + ds.avg) + "</p>";
+    }
+    return '<div class="page">' +
+      '<div class="tools">' + tabs + "</div>" + filters + preview +
+      '<section class="card"><h3 class="sub-label">' + esc(rl("reports")) + "</h3>" +
+      '<div class="tools"><button class="btn primary" data-action="rpt-pdf">' + icon("download") + " " + esc(rl("exportPdf")) + "</button>" +
+      '<button class="btn ghost" data-action="rpt-xls">' + icon("download") + " " + esc(rl("exportXlsx")) + "</button></div>" +
+      '<p class="foot-note">' + esc(rl("printHint")) + "</p></section></div>";
+  }
+
+  document.addEventListener("change", function (e) {
+    var t2 = e.target;
+    if (t2.hasAttribute && t2.hasAttribute("data-rpt-fg")) { ui.rptFg = t2.value; if (ui.rptType === "student") ui.rptStudent = (studentsIn(ui.rptFg)[0] || D.students[0]).id; render(); return; }
+    if (t2.hasAttribute && t2.hasAttribute("data-rpt-month")) { ui.rptMonth = t2.value; render(); return; }
+    if (t2.hasAttribute && t2.hasAttribute("data-rpt-class")) { ui.rptClass = t2.value; render(); return; }
+    if (t2.hasAttribute && t2.hasAttribute("data-rpt-student")) { ui.rptStudent = t2.value; render(); return; }
+  });
+
   (function boot() {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
