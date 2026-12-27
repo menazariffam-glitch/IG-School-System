@@ -527,7 +527,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   "use strict";
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
-  var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";          // set to the Apps Script /exec URL when live
+  var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
+  var TOKEN = "";          // set to the Apps Script /exec URL when live
   var LIVE = false;
 
   /* ---------- language ---------- */
@@ -786,7 +787,11 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     var last = readStore("alnoor.lastroute");
     go(last && last !== "#/login" ? last : "#/home");
   }
-  function signOut() { session = null; try { localStorage.removeItem("igs.session"); } catch (e) {} go("#/login"); }
+  function signOut() {
+    if (API_URL && TOKEN) apiPost({ action: "logout" });
+    clearToken();
+    go("#/login");
+  }
 
   /* ---------- helpers ---------- */
   function fgById(id) { return D.formGroups.filter(function (f) { return f.id === id; })[0]; }
@@ -1334,15 +1339,23 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- server (Google Sheet via Apps Script) ---------- */
   function apiGet() {
-    return fetch(API_URL + "?t=" + Date.now()).then(function (r) { return r.json(); }).then(function (j) {
+    return fetch(API_URL + "?t=" + Date.now() + "&token=" + encodeURIComponent(TOKEN)).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.error === "unauthorized") { clearToken(); throw new Error("unauthorized"); }
       if (!j || !j.ok) throw new Error("bad snapshot");
       return j.data;
     });
   }
+  function clearToken() {
+    TOKEN = "";
+    session = null;
+    try { localStorage.removeItem("igs.token"); localStorage.removeItem("igs.session"); } catch (e) {}
+  }
   function apiPost(payload) {
     if (!API_URL) return Promise.resolve(null);
+    payload.token = TOKEN;
     return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) })
       .then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.error === "unauthorized") { clearToken(); go("#/login"); } return j; })
       .catch(function () { return null; });
   }
   function d2(v) {
@@ -1428,7 +1441,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         render();
         var b = document.getElementById("liveBanner");
         if (b) b.parentNode.removeChild(b);
-      }).catch(function () {
+      }).catch(function (err) {
+        if (err && err.message === "unauthorized") { render(); return; }
         if (attempt < 2) { setTimeout(go, 1500); return; }
         liveError();
       });
@@ -1847,6 +1861,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       apiPost({ action: "login", username: f.username.value, password: f.password.value }).then(function (res) {
         if (res && res.ok && res.result) {
           var u = res.result;
+          if (u.token) { TOKEN = u.token; writeStore("igs.token", TOKEN); }
           session = { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr } };
           signIn(session);
         } else {
@@ -1932,9 +1947,11 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       var acc = D.accounts.filter(function (x) { return x.username === demo; })[0];
       if (acc) session = acc;
     }
+    if (API_URL) { try { TOKEN = readStore("igs.token") || ""; } catch (e) { TOKEN = ""; } }
     if (!session) {
       try { var st = readStore("igs.session"); if (st) session = JSON.parse(st); } catch (e) {}
     }
+    if (session && API_URL && !TOKEN) session = null;
     if (!location.hash) location.hash = session ? "#/home" : "#/login";
     render();
     loadLive();
