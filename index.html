@@ -629,7 +629,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     permissions: ["Module access by role", "صلاحيات الأقسام"],
     language: ["Language", "اللغة"],
     version: ["Version", "الإصدار"],
-    dataNote: ["Stage 1 uses a small demo set in the browser. The Google Sheet and Apps Script server come next, then real school data.",
+    dataNote: ["Showing a small demo set in the browser. Real school data loads from the Google Sheet once the app is switched to live.",
       "المرحلة الأولى بتشتغل على بيانات تجريبية صغيرة في المتصفح. شيت جوجل وسيرفر Apps Script بعد كده، وبعدهم بيانات المدرسة الحقيقية."],
     stage: ["Stage 1", "المرحلة ١"],
     viewProfile: ["Open profile", "افتح الملف"],
@@ -782,10 +782,11 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   }
   function signIn(acc) {
     session = acc;
+    try { writeStore("igs.session", JSON.stringify(acc)); } catch (e) {}
     var last = readStore("alnoor.lastroute");
     go(last && last !== "#/login" ? last : "#/home");
   }
-  function signOut() { session = null; go("#/login"); }
+  function signOut() { session = null; try { localStorage.removeItem("igs.session"); } catch (e) {} go("#/login"); }
 
   /* ---------- helpers ---------- */
   function fgById(id) { return D.formGroups.filter(function (f) { return f.id === id; })[0]; }
@@ -951,7 +952,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<button class="btn ghost sm" data-demo="parent">' + t("parent") + "</button>" +
       "</div></div>" +
       '<div class="login-foot"><button class="link-btn" data-action="lang">' + (lang === "ar" ? "English" : "العربية") + "</button>" +
-      "<span>v0.1 · " + t("stage") + "</span></div>" +
+      "<span>v0.2 · " + (LIVE ? L("Live", "مباشر") : t("stage")) + "</span></div>" +
       "</div></div>";
   }
 
@@ -1311,7 +1312,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<button class="btn ' + (lang === "ar" ? "primary" : "ghost") + '" data-setlang="ar">العربية</button></div></section>' +
       '<section class="card"><h3 class="sub-label">' + t("permissions") + "</h3>" + matrix + "</section>" +
       '<p class="foot-note">' + (LIVE ? L("Data is read from and saved to the school Google Sheet.", "البيانات بتتقرأ وتتحفظ في شيت جوجل بتاع المدرسة.") : t("dataNote")) + "</p>" +
-      '<p class="foot-note">' + t("appName") + " · " + t("byline") + "<br>" + t("version") + " 0.1 · " + t("stage") + "</p>" +
+      '<p class="foot-note">' + t("appName") + " · " + t("byline") + "<br>" + t("version") + " 0.2 · " + (LIVE ? L("Live data", "بيانات مباشرة") : t("stage")) + "</p>" +
       "</div>";
   }
 
@@ -1325,7 +1326,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       "<h1>" + L(m.en, m.ar) + "</h1>" +
       "<p>" + L(m.descEn, m.descAr) + "</p>" +
       '<span class="chip">' + t("comingSoon") + "</span></section>" +
-      '<p class="foot-note">' + L("Stage 1 has students, classes, staff, form groups, timetable and accounts working. This module is next.",
+      '<p class="foot-note">' + L("Students, classes, staff, timetable, attendance, markbook, planner and messenger are working. This module is next.",
         "المرحلة الأولى فيها الطلبة والفصول والموظفين والجدول والحسابات شغالة. القسم ده هو اللي بعده.") + "</p></div>";
   }
 
@@ -1909,6 +1910,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (demo) {
       var acc = D.accounts.filter(function (x) { return x.username === demo; })[0];
       if (acc) session = acc;
+    }
+    if (!session) {
+      try { var st = readStore("igs.session"); if (st) session = JSON.parse(st); } catch (e) {}
     }
     if (!location.hash) location.hash = session ? "#/home" : "#/login";
     render();
