@@ -1403,7 +1403,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     return fetch(API_URL + "?t=" + Date.now() + "&token=" + encodeURIComponent(TOKEN)).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.error === "unauthorized") { clearToken(); throw new Error("unauthorized"); }
       if (j && (j.error === "subscription" || j.error === "expired" || j.error === "suspended")) {
-        LOCK = { reason: j.error, school: SCHOOL };
+        LOCK = { reason: j.error, school: j.school || SCHOOL };
         clearToken(); throw new Error("locked");
       }
       if (!j || !j.ok) throw new Error("bad snapshot");
@@ -1424,7 +1424,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       .then(function (j) {
         if (j && j.error === "unauthorized") { clearToken(); go("#/login"); }
         if (j && (j.error === "subscription" || j.error === "expired" || j.error === "suspended")) {
-          LOCK = { reason: j.error, school: SCHOOL }; clearToken(); render();
+          LOCK = { reason: j.error, school: j.school || SCHOOL }; clearToken(); render();
         }
         return j;
       })
