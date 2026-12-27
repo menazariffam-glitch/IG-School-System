@@ -528,7 +528,11 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var TOKEN = "";          // set to the Apps Script /exec URL when live
+  var TOKEN = "";
+  var SCHOOL_CODE = "";   // subscription code entered once per device
+  var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
+  var LOCK = null;        // {reason, school}
+  var OWNER = null;       // owner session {token, schools[]}          // set to the Apps Script /exec URL when live
   var LIVE = false;
 
   /* ---------- language ---------- */
@@ -961,6 +965,63 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       "</div></div>";
   }
 
+
+  /* ---------- subscription + owner ---------- */
+  function activateScreen(msg) {
+    return '<div class="login"><div class="login-card">' +
+      '<div class="crest">IG</div>' +
+      "<h1>" + L("School code", "كود المدرسة") + "</h1>" +
+      '<p class="muted">' + L("Enter the subscription code your school received. You do this once on this device.", "اكتب كود الاشتراك اللي المدرسة استلمته. بتعمله مرة واحدة على الجهاز ده.") + "</p>" +
+      '<form class="login-form" data-form="activate">' +
+      '<label>' + L("Code", "الكود") + '<input name="code" autocapitalize="characters" spellcheck="false" autocomplete="off"></label>' +
+      '<p class="form-err" id="actErr">' + (msg || "") + "</p>" +
+      '<button class="btn primary full" type="submit">' + L("Activate", "تفعيل") + "</button></form>" +
+      '<div class="login-foot"><button class="link-btn" data-action="lang">' + (lang === "ar" ? "English" : "العربية") + "</button><span>v0.5</span></div>" +
+      "</div></div>";
+  }
+  function lockScreen() {
+    var sc = (LOCK && LOCK.school) || SCHOOL || {};
+    var why = LOCK ? LOCK.reason : "expired";
+    var msg = why === "suspended" ? L("This school's subscription is suspended.", "اشتراك المدرسة موقوف.")
+      : why === "activation" ? L("That code does not match this school.", "الكود ده مش بتاع المدرسة دي.")
+      : L("This school's subscription has ended.", "اشتراك المدرسة خلص.");
+    return '<div class="login"><div class="login-card">' +
+      '<div class="crest">IG</div>' +
+      "<h1>" + L("Subscription", "الاشتراك") + "</h1>" +
+      '<p class="school-line">' + L(sc.nameEn || "", sc.nameAr || "") + "</p>" +
+      "<p>" + msg + "</p>" +
+      '<p class="muted small">' + L("Expiry", "ينتهي") + ": " + (sc.expiry || "-") + "</p>" +
+      '<p class="muted small">' + L("To renew, contact", "للتجديد تواصل") + ": " + (sc.contact || "-") + "</p>" +
+      '<button class="btn ghost full" data-action="change-code">' + L("Enter a different code", "ادخل كود تاني") + "</button>" +
+      "</div></div>";
+  }
+  function ownerScreen() {
+    if (!OWNER) {
+      return '<div class="login"><div class="login-card">' +
+        '<div class="crest">IG</div>' +
+        "<h1>" + L("Owner", "المالك") + "</h1>" +
+        '<p class="muted">' + L("Manage school subscriptions.", "إدارة اشتراكات المدارس.") + "</p>" +
+        '<form class="login-form" data-form="owner">' +
+        '<label>' + L("Owner password", "كلمة سر المالك") + '<input name="password" type="password" autocomplete="off"></label>' +
+        '<p class="form-err" id="ownErr"></p>' +
+        '<button class="btn primary full" type="submit">' + L("Open", "فتح") + "</button></form>" +
+        '<div class="login-foot"><button class="link-btn" data-action="lang">' + (lang === "ar" ? "English" : "العربية") + "</button></div>" +
+        "</div></div>";
+    }
+    var rows = OWNER.schools.map(function (s) {
+      var act = s.status === "active";
+      return "<tr><td>" + L(s.nameEn || s.id, s.nameAr || s.nameEn || s.id) + "</td><td>" + s.expiry + "</td><td>" +
+        '<span class="chip chip-quiet">' + s.status + "</span></td><td>" +
+        '<button class="btn ghost sm" data-owner="extend" data-id="' + s.id + '">+1y</button> ' +
+        '<button class="btn ghost sm" data-owner="' + (act ? "suspend" : "activate") + '" data-id="' + s.id + '">' +
+        (act ? L("Suspend", "إيقاف") : L("Activate", "تفعيل")) + "</button></td></tr>";
+    }).join("");
+    return '<div class="page"><h2>' + L("Schools", "المدارس") + "</h2>" +
+      '<section class="card"><table class="marks"><thead><tr><th>' + L("School", "المدرسة") + "</th><th>" +
+      L("Expiry", "ينتهي") + "</th><th>" + L("Status", "الحالة") + "</th><th></th></tr></thead><tbody>" + rows + "</tbody></table></section>" +
+      '<p class="foot-note">' + L("+1y adds a year to the expiry date.", "+1y بيضيف سنة على تاريخ الانتهاء.") + "</p></div>";
+  }
+
   /* ---------- home ---------- */
   function homeScreen() {
     var r = route();
@@ -1341,7 +1402,12 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   function apiGet() {
     return fetch(API_URL + "?t=" + Date.now() + "&token=" + encodeURIComponent(TOKEN)).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.error === "unauthorized") { clearToken(); throw new Error("unauthorized"); }
+      if (j && (j.error === "subscription" || j.error === "expired" || j.error === "suspended")) {
+        LOCK = { reason: j.error, school: SCHOOL };
+        clearToken(); throw new Error("locked");
+      }
       if (!j || !j.ok) throw new Error("bad snapshot");
+      if (j.school) SCHOOL = j.school;
       return j.data;
     });
   }
@@ -1355,7 +1421,13 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     payload.token = TOKEN;
     return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) })
       .then(function (r) { return r.json(); })
-      .then(function (j) { if (j && j.error === "unauthorized") { clearToken(); go("#/login"); } return j; })
+      .then(function (j) {
+        if (j && j.error === "unauthorized") { clearToken(); go("#/login"); }
+        if (j && (j.error === "subscription" || j.error === "expired" || j.error === "suspended")) {
+          LOCK = { reason: j.error, school: SCHOOL }; clearToken(); render();
+        }
+        return j;
+      })
       .catch(function () { return null; });
   }
   function d2(v) {
@@ -1754,6 +1826,21 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     var r = route();
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    if (API_URL && !SCHOOL_CODE) {
+      app.innerHTML = LOCK ? lockScreen() : activateScreen();
+      document.body.classList.remove("drawer-open");
+      return;
+    }
+    if (LOCK) {
+      app.innerHTML = lockScreen();
+      document.body.classList.remove("drawer-open");
+      return;
+    }
+    if (r.path === "owner") {
+      app.innerHTML = ownerScreen();
+      document.body.classList.remove("drawer-open");
+      return;
+    }
     if (!session) {
       app.innerHTML = loginScreen();
       document.body.classList.remove("drawer-open");
@@ -1789,6 +1876,25 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (a === "close-drawer") { document.body.classList.remove("drawer-open"); return; }
     if (a === "lang") { setLang(lang === "ar" ? "en" : "ar"); return; }
     if (a === "signout") { signOut(); return; }
+    if (a === "change-code") { SCHOOL_CODE = ""; LOCK = null; try { localStorage.removeItem("igs.code"); } catch (e) {} render(); return; }
+    if (el.hasAttribute("data-owner")) {
+      var act = el.getAttribute("data-owner"), oid = el.getAttribute("data-id");
+      var payload = { action: "ownerSet", token: OWNER.token, id: oid };
+      if (act === "suspend") payload.status = "suspended";
+      if (act === "activate") payload.status = "active";
+      if (act === "extend") {
+        var cur = OWNER.schools.filter(function (x) { return x.id === oid; })[0];
+        var base = new Date((cur && cur.expiry) || new Date().toISOString().slice(0, 10));
+        base.setFullYear(base.getFullYear() + 1);
+        payload.expiry = base.toISOString().slice(0, 10);
+      }
+      apiPost(payload).then(function (res) {
+        if (res && res.ok) return apiPost({ action: "ownerList", token: OWNER.token }).then(function (r2) {
+          if (r2 && r2.ok) { OWNER.schools = r2.result.schools; render(); }
+        });
+      });
+      return;
+    }
     if (el.hasAttribute("data-demo")) {
       var u = el.getAttribute("data-demo");
       var acc = D.accounts.filter(function (x) { return x.username === u; })[0];
@@ -1854,11 +1960,44 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }
   });
   document.addEventListener("submit", function (e) {
+    var fa = e.target.closest('[data-form="activate"]');
+    if (fa) {
+      e.preventDefault();
+      var codeIn = (fa.code.value || "").trim().toUpperCase();
+      if (!codeIn) return;
+      apiPost({ action: "activate", code: codeIn }).then(function (res) {
+        var r0 = (res && res.result) || {};
+        if (res && res.ok && r0.ok) {
+          SCHOOL_CODE = codeIn; SCHOOL = r0.school;
+          try { writeStore("igs.code", SCHOOL_CODE); } catch (er) {}
+          LOCK = null; render();
+        } else {
+          SCHOOL = r0.school || null;
+          LOCK = { reason: (r0.reason && r0.reason !== "ok") ? r0.reason : "activation", school: SCHOOL };
+          render();
+        }
+      });
+      return;
+    }
+    var fo = e.target.closest('[data-form="owner"]');
+    if (fo) {
+      e.preventDefault();
+      apiPost({ action: "ownerLogin", password: fo.password.value }).then(function (res) {
+        if (res && res.ok && res.result) {
+          OWNER = { token: res.result.token, schools: res.result.schools || [] };
+          render();
+        } else {
+          var oe = document.getElementById("ownErr");
+          if (oe) oe.textContent = L("Wrong password", "كلمة السر غلط");
+        }
+      });
+      return;
+    }
     var f = e.target.closest('[data-form="login"]');
     if (!f) return;
     e.preventDefault();
     if (API_URL) {
-      apiPost({ action: "login", username: f.username.value, password: f.password.value }).then(function (res) {
+      apiPost({ action: "login", username: f.username.value, password: f.password.value, code: SCHOOL_CODE }).then(function (res) {
         if (res && res.ok && res.result) {
           var u = res.result;
           if (u.token) { TOKEN = u.token; writeStore("igs.token", TOKEN); }
@@ -1866,7 +2005,11 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
           signIn(session);
         } else {
           var e1 = document.getElementById("loginErr");
-          if (e1) e1.textContent = L("Wrong username or password", "اسم المستخدم أو كلمة السر غلط");
+          var er = res && res.error;
+          if (e1) e1.textContent = (er === "expired") ? L("The school subscription has expired.", "اشتراك المدرسة خلص.")
+            : (er === "suspended") ? L("The school subscription is suspended.", "اشتراك المدرسة موقوف.")
+            : (er === "activation") ? L("The school code is not valid.", "كود المدرسة غلط.")
+            : L("Wrong username or password", "اسم المستخدم أو كلمة السر غلط");
         }
       });
       return;
@@ -1947,7 +2090,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       var acc = D.accounts.filter(function (x) { return x.username === demo; })[0];
       if (acc) session = acc;
     }
-    if (API_URL) { try { TOKEN = readStore("igs.token") || ""; } catch (e) { TOKEN = ""; } }
+    if (API_URL) {
+      try { TOKEN = readStore("igs.token") || ""; SCHOOL_CODE = readStore("igs.code") || ""; } catch (e) { TOKEN = ""; SCHOOL_CODE = ""; }
+    }
     if (!session) {
       try { var st = readStore("igs.session"); if (st) session = JSON.parse(st); } catch (e) {}
     }
