@@ -1520,7 +1520,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<p class="foot-note">' + personName(staffById(c.teacher)) + " · " + t("room") + " " + c.room + " · " + t("markbookNote") + "</p>" +
       '<section class="card"><table class="marks mark-entry"><thead><tr><th>' + t("studentsCount") + "</th><th>" + t("term1") + "</th><th>" + t("term2") + "</th><th>" + t("target") + "</th></tr></thead><tbody>" +
       body + "</tbody><tfoot><tr><td>" + t("classAvg") + "</td>" +
-      "<td>" + Math.round(sums.term1 / n) + "</td><td>" + Math.round(sums.term2 / n) + "</td><td>" + Math.round(sums.target / n) + "</td></tr></tfoot></table></section></div>";
+      '<td data-avg="term1">' + Math.round(sums.term1 / n) + '</td><td data-avg="term2">' + Math.round(sums.term2 / n) + '</td><td data-avg="target">' + Math.round(sums.target / n) + "</td></tr></tfoot></table></section></div>";
   }
 
   /* ---------- planner ---------- */
@@ -1759,6 +1759,19 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       DB.marks[spec[0]][subId] = DB.marks[spec[0]][subId] || { term1: 0, term2: 0, target: 0 };
       DB.marks[spec[0]][subId][spec[1]] = val;
       persist();
+      var sel = document.querySelector("[data-mb-class]");
+      if (sel) {
+        var cls = classById(sel.value), kids2 = studentsOfClass(cls), sub2 = subjectById(cls.subject);
+        var sums2 = { term1: 0, term2: 0, target: 0 };
+        kids2.forEach(function (k) {
+          var r2 = marksFor(k.id)[sub2.id] || { term1: 0, term2: 0, target: 0 };
+          sums2.term1 += Number(r2.term1); sums2.term2 += Number(r2.term2); sums2.target += Number(r2.target);
+        });
+        ["term1", "term2", "target"].forEach(function (f) {
+          var cell = document.querySelector('[data-avg="' + f + '"]');
+          if (cell) cell.textContent = Math.round(sums2[f] / (kids2.length || 1));
+        });
+      }
     }
   });
   window.addEventListener("hashchange", function () { document.body.classList.remove("drawer-open"); });
