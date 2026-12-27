@@ -7,7 +7,6 @@
 <title>IG School System · Mina Fam</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{
   --bg:#f4f7f6; --surface:#ffffff; --ink:#10231f; --muted:#6b7c78; --line:#e2e9e7;
@@ -2130,11 +2129,11 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       dailyRegister: "Daily register", followUp: "Follow-up", notes: "Notes", classTotal: "Class total",
       attendanceRate: "Attendance rate", ofMarks: "of {n} marks", tutor: "Tutor", studentsN: "{n} students",
       term1: "Term 1", term2: "Term 2", target: "Target", change: "Change", onTrack: "On track",
-      classAvgT1: "Class average · Term 1", classAvgT2: "Class average · Term 2", targetAvg: "Target average",
+      classAvgT1: "Term 1 average", classAvgT2: "Term 2 average", targetAvg: "Target average",
       aboveTarget: "Above target", ofN: "of {n}", vsTarget: "Term 2 against target", targetLbl: "target {n}",
       gradeBands: "Grade bands", bandsText: "A 90-100 · B 80-89 · C 70-79 · D 60-69 · E below 60. Target is set per student at the start of the year.",
       subject: "Subject", average: "Average", bestSubject: "Best subject", needsWork: "Needs work",
-      plansHomework: "Recent plans and homework", tutorComment: "Tutor comment", attendanceLbl: "Attendance",
+      plansHomework: "Recent plans and homework", tutorComment: "Tutor comment", attendanceLbl: "Attendance", attAll: "Attendance (all months)",
       ofDays: "{n} of {d} days", subjectsN: "{n} subjects", noData: "No records for this selection.",
       signatureTutor: "Form tutor", signatureHoy: "Head of year", signatureTeacher: "Subject teacher",
       signatureHod: "Head of department", signatureParent: "Parent / guardian", signatureDate: "Date",
@@ -2152,11 +2151,11 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       dailyRegister: "السجل اليومي", followUp: "متابعة", notes: "ملاحظات", classTotal: "إجمالي الفصل",
       attendanceRate: "نسبة الحضور", ofMarks: "من {n} تسجيل", tutor: "المرشد", studentsN: "{n} طالب",
       term1: "الترم الأول", term2: "الترم الثاني", target: "الهدف", change: "الفرق", onTrack: "على المسار",
-      classAvgT1: "متوسط الفصل · الترم الأول", classAvgT2: "متوسط الفصل · الترم الثاني", targetAvg: "متوسط الهدف",
+      classAvgT1: "متوسط الترم الأول", classAvgT2: "متوسط الترم الثاني", targetAvg: "متوسط الهدف",
       aboveTarget: "فوق الهدف", ofN: "من {n}", vsTarget: "الترم الثاني مقابل الهدف", targetLbl: "الهدف {n}",
       gradeBands: "شرائح التقدير", bandsText: "أ ٩٠-١٠٠ · ب ٨٠-٨٩ · ج ٧٠-٧٩ · د ٦٠-٦٩ · ه أقل من ٦٠. الهدف بيتحدد لكل طالب في أول السنة.",
       subject: "المادة", average: "المتوسط", bestSubject: "أفضل مادة", needsWork: "محتاج تقوية",
-      plansHomework: "آخر الخطط والواجبات", tutorComment: "تعليق المرشد", attendanceLbl: "الحضور",
+      plansHomework: "آخر الخطط والواجبات", tutorComment: "تعليق المرشد", attendanceLbl: "الحضور", attAll: "الحضور (كل الشهور)",
       ofDays: "{n} من {d} يوم", subjectsN: "{n} مواد", noData: "مفيش سجلات للاختيار ده.",
       signatureTutor: "المرشد", signatureHoy: "رئيس الصف", signatureTeacher: "مدرس المادة",
       signatureHod: "رئيس القسم", signatureParent: "ولي الأمر", signatureDate: "التاريخ",
@@ -2290,7 +2289,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     + '.ok{color:#15803d;font-weight:600}.warn{color:#b45309;font-weight:600}.bad{color:#b91c1c;font-weight:600}'
     + '.summary{display:flex;gap:3mm;margin-bottom:5mm}'
     + '.card{flex:1;border:1px solid #e2e9e7;border-radius:4mm;padding:3.2mm 3.6mm}'
-    + '.card .k{font-size:7.2pt;letter-spacing:.5px;text-transform:uppercase;color:#6b7c78;font-weight:700}'
+    + '.card .k{font-size:6.9pt;letter-spacing:.2px;text-transform:uppercase;color:#6b7c78;font-weight:700}'
     + '.card .v{font-size:14pt;font-weight:700;margin-top:1mm}.card .v small{font-size:7.6pt;font-weight:500;color:#6b7c78}'
     + 'h2.sec{font-size:9pt;letter-spacing:.5px;text-transform:uppercase;color:#0b5d57;margin:6mm 0 2.5mm}'
     + '.grid th,.grid td{padding:1.9mm .4mm;text-align:center;font-size:7pt}'
@@ -2416,7 +2415,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     var d = reportStudentData(studentId);
     var chips = [rl("studentLabel") + " " + d.st.id, nm(d.fg || { en: "", ar: "" }), rl("tutor") + ": " + personName(staffById((d.fg || {}).tutor))];
     var body = '<div class="summary">' +
-      '<div class="card"><div class="k">' + esc(rl("attendanceLbl")) + '</div><div class="v">' + d.rate + '% <small>' + esc(rl("ofDays", { n: d.p, d: d.total })) + '</small></div></div>' +
+      '<div class="card"><div class="k">' + esc(rl("attAll")) + '</div><div class="v">' + d.rate + '% <small>' + esc(rl("ofDays", { n: d.p, d: d.total })) + '</small></div></div>' +
       '<div class="card"><div class="k">' + esc(rl("average")) + '</div><div class="v">' + d.avg + ' <small>' + esc(rl("subjectsN", { n: d.marks.length })) + '</small></div></div>' +
       '<div class="card"><div class="k">' + esc(rl("bestSubject")) + '</div><div class="v">' + (d.best ? d.best.term2 : "-") + ' <small>' + esc(d.best ? d.best.name : "") + '</small></div></div>' +
       '<div class="card"><div class="k">' + esc(rl("needsWork")) + '</div><div class="v">' + (d.worst ? d.worst.term2 : "-") + ' <small>' + esc(d.worst ? d.worst.name : "") + '</small></div></div></div>';
@@ -2500,7 +2499,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       name = "student-" + ds.name.replace(/\s+/g, "-").toLowerCase();
       table = xlTable([rl("subject"), rl("term1"), rl("term2"), rl("target"), rl("change")],
         ds.marks.map(function (m) { return [m.name, m.term1, m.term2, m.target, m.change]; }),
-        rl("studentReport"), ds.name + " · " + nm(ds.fg || { en: "", ar: "" }) + " · " + rl("attendanceLbl") + " " + ds.rate + "% (" + ds.p + "/" + ds.total + ")");
+        rl("studentReport"), ds.name + " · " + nm(ds.fg || { en: "", ar: "" }) + " · " + rl("attAll") + " " + ds.rate + "% (" + ds.p + "/" + ds.total + ")");
       table += '<br>' + xlTable([rl("plansHomework")], ds.plans.map(function (p) { return [fmtDate(p.date) + " · " + p.subject + " · " + p.title + " · " + (p.notes || "") + (p.homework ? " · " + p.homework : "")]; }), "", "");
     } else {
       var da = reportAttendanceData(ui.rptFg, ui.rptMonth);
