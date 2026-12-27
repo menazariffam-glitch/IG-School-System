@@ -2006,6 +2006,11 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         } else {
           var e1 = document.getElementById("loginErr");
           var er = res && res.error;
+          if (er === "activation") {
+            SCHOOL_CODE = ""; LOCK = null;
+            try { localStorage.removeItem("igs.code"); } catch (e2) {}
+            render(); return;
+          }
           if (e1) e1.textContent = (er === "expired") ? L("The school subscription has expired.", "اشتراك المدرسة خلص.")
             : (er === "suspended") ? L("The school subscription is suspended.", "اشتراك المدرسة موقوف.")
             : (er === "activation") ? L("The school code is not valid.", "كود المدرسة غلط.")
