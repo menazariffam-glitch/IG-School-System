@@ -7,6 +7,7 @@
 <title>IG School System · Mina Fam</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{
   --bg:#f4f7f6; --surface:#ffffff; --ink:#10231f; --muted:#6b7c78; --line:#e2e9e7;
@@ -526,6 +527,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   "use strict";
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
+  var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";          // set to the Apps Script /exec URL when live
+  var LIVE = false;
 
   /* ---------- language ---------- */
   var LANG_KEY = "alnoor.lang";
@@ -1015,7 +1018,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<section class="stats">' + stats + "</section>" +
       '<h2 class="group-label">' + t("modules") + "</h2>" +
       groupsHtml +
-      '<p class="foot-note">' + t("dataNote") + "</p>" +
+      '<p class="foot-note">' + (LIVE ? L("Data is read from and saved to the school Google Sheet.", "البيانات بتتقرأ وتتحفظ في شيت جوجل بتاع المدرسة.") : t("dataNote")) + "</p>" +
       "</div>";
   }
   function statCard(ic, label, value, href) {
@@ -1307,7 +1310,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<div class="lang-row"><button class="btn ' + (lang === "en" ? "primary" : "ghost") + '" data-setlang="en">English</button>' +
       '<button class="btn ' + (lang === "ar" ? "primary" : "ghost") + '" data-setlang="ar">العربية</button></div></section>' +
       '<section class="card"><h3 class="sub-label">' + t("permissions") + "</h3>" + matrix + "</section>" +
-      '<p class="foot-note">' + t("dataNote") + "</p>" +
+      '<p class="foot-note">' + (LIVE ? L("Data is read from and saved to the school Google Sheet.", "البيانات بتتقرأ وتتحفظ في شيت جوجل بتاع المدرسة.") : t("dataNote")) + "</p>" +
       '<p class="foot-note">' + t("appName") + " · " + t("byline") + "<br>" + t("version") + " 0.1 · " + t("stage") + "</p>" +
       "</div>";
   }
@@ -1326,6 +1329,99 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         "المرحلة الأولى فيها الطلبة والفصول والموظفين والجدول والحسابات شغالة. القسم ده هو اللي بعده.") + "</p></div>";
   }
 
+
+
+  /* ---------- server (Google Sheet via Apps Script) ---------- */
+  function apiGet() {
+    return fetch(API_URL + "?t=" + Date.now()).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok) throw new Error("bad snapshot");
+      return j.data;
+    });
+  }
+  function apiPost(payload) {
+    if (!API_URL) return Promise.resolve(null);
+    return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return null; });
+  }
+  function d2(v) {
+    if (!v) return "";
+    if (typeof v === "number") { var d0 = new Date(Math.round((v - 25569) * 86400000)); return d0.toISOString().slice(0, 10); }
+    var s0 = String(v);
+    if (/^\d{4}-\d{2}-\d{2}/.test(s0)) return s0.slice(0, 10);
+    var d1 = new Date(s0);
+    return isNaN(d1.getTime()) ? s0 : d1.toISOString().slice(0, 10);
+  }
+  function hydrate(snap) {
+    var sc = snap.school || {};
+    var out = {};
+    out.school = {
+      id: "live",
+      nameEn: sc.nameEn || "", nameAr: sc.nameAr || "",
+      shortEn: String(sc.nameEn || "").split(" ").slice(0, 2).join(" "),
+      shortAr: String(sc.nameAr || "").split(" ").slice(0, 2).join(" "),
+      year: sc.year || "", term: { en: sc.termEn || "", ar: sc.termAr || "" },
+      city: { en: sc.cityEn || "", ar: sc.cityAr || "" },
+      phone: sc.phone || "", email: sc.email || "", website: sc.website || "", head: sc.head || ""
+    };
+    out.houses = (snap.houses || []).map(function (h) { return { id: h.id, en: h.en, ar: h.ar, color: h.color }; });
+    out.formGroups = (snap.formGroups || []).map(function (f) { return { id: f.id, en: f.en, ar: f.ar, tutor: f.tutor }; });
+    out.subjects = (snap.subjects || []).map(function (x) { return { id: x.id, en: x.en, ar: x.ar, short: x.short }; });
+    out.staff = (snap.staff || []).map(function (x) {
+      return { id: x.id, first: { en: x.firstEn, ar: x.firstAr }, last: { en: x.lastEn, ar: x.lastAr }, role: x.role,
+        job: { en: x.jobEn, ar: x.jobAr }, dept: { en: x.deptEn, ar: x.deptAr }, email: x.email, phone: String(x.phone || ""), room: x.room };
+    });
+    out.students = (snap.students || []).map(function (x) {
+      return { id: x.id, first: { en: x.firstEn, ar: x.firstAr }, last: { en: x.lastEn, ar: x.lastAr }, gender: x.gender,
+        dob: d2(x.dob), formGroup: x.formGroup, house: x.house,
+        guardian: { name: { en: x.guardianEn, ar: x.guardianAr }, relation: x.guardianRelation, phone: String(x.guardianPhone || ""), email: x.guardianEmail },
+        enrolled: d2(x.enrolled), status: x.status,
+        medical: x.medicalEn ? { en: x.medicalEn, ar: x.medicalAr } : null,
+        sen: x.senEn ? { en: x.senEn, ar: x.senAr } : null };
+    });
+    out.classes = (snap.classes || []).map(function (x) { return { id: x.id, subject: x.subject, formGroup: x.formGroup, teacher: x.teacher, room: x.room }; });
+    out.weekdays = D.weekdays;
+    out.periods = D.periods;
+    var tt = {};
+    (snap.timetable || []).forEach(function (r) {
+      var fg = r.formGroup, di = Number(r.day), pi = Number(r.period) - 1;
+      tt[fg] = tt[fg] || [[], [], [], [], []];
+      tt[fg][di] = tt[fg][di] || [];
+      tt[fg][di][pi] = { subject: r.subject, teacher: r.teacher, room: r.room };
+    });
+    out.timetable = tt;
+    var att = {}, days = {};
+    (snap.attendance || []).forEach(function (r) {
+      var dt = d2(r.date);
+      att[r.studentId] = att[r.studentId] || [];
+      att[r.studentId].push({ date: dt, state: r.state });
+      days[dt] = 1;
+    });
+    Object.keys(att).forEach(function (k) { att[k].sort(function (a, b) { return a.date < b.date ? -1 : 1; }); });
+    out.attendance = att;
+    out.days = Object.keys(days).sort();
+    var mk = {};
+    (snap.marks || []).forEach(function (r) {
+      mk[r.studentId] = mk[r.studentId] || {};
+      mk[r.studentId][r.subject] = { term1: Number(r.term1) || 0, term2: Number(r.term2) || 0, target: Number(r.target) || 0 };
+    });
+    out.marks = mk;
+    out.plans = (snap.plans || []).map(function (p) { return { id: p.id, classId: p.classId, date: d2(p.date), title: p.title, notes: p.notes, homework: p.homework, by: p.by }; });
+    out.messages = (snap.messages || []).map(function (m) { return { id: m.id, audience: m.audience, text: m.text, by: m.by, when: d2(m.when) }; });
+    out.accounts = (snap.users || []).map(function (u) {
+      return { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr }, status: u.status, lastLogin: u.lastLogin };
+    });
+    return out;
+  }
+  function loadLive() {
+    if (!API_URL) return;
+    apiGet().then(function (snap) {
+      D = window.SCHOOL_DATA = hydrate(snap);
+      DB = { v: 1, attendance: {}, timetable: {}, marks: {}, plans: [], messages: [] };
+      LIVE = true;
+      render();
+    }).catch(function () { /* stay on the bundled demo data */ });
+  }
 
   /* ---------- stage-1 local store (browser only) ---------- */
   var STORE_KEY = "igs.store.v1";
@@ -1670,7 +1766,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       DB.attendance[fgA] = DB.attendance[fgA] || {};
       DB.attendance[fgA][dtA] = DB.attendance[fgA][dtA] || registerFor(fgA, dtA);
       DB.attendance[fgA][dtA][sidA] = el.getAttribute("data-att");
-      persist(); render(); return;
+      persist();
+      apiPost({ action: "attendance", date: dtA, studentId: sidA, state: el.getAttribute("data-att") });
+      render(); return;
     }
     if (el.hasAttribute("data-slot") && !el.hasAttribute("data-action")) {
       ui.slot = el.getAttribute("data-slot"); render(); return;
@@ -1696,25 +1794,46 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         homework: (document.querySelector('[data-plan="homework"]') || {}).value || "",
         by: nm(session.name)
       });
-      persist(); render(); return;
+      persist();
+      var added = DB.plans[DB.plans.length - 1];
+      apiPost({ action: "plan", classId: clsP, date: added.date, title: added.title, notes: added.notes, homework: added.homework, by: added.by })
+        .then(function (r) { if (r && r.ok && r.result && r.result.id) { added.id = r.result.id; persist(); } });
+      render(); return;
     }
     if (a === "del-plan") {
       var pid = el.getAttribute("data-plan-id");
       DB.plans = DB.plans.filter(function (p) { return p.id !== pid; });
-      persist(); render(); return;
+      persist();
+      apiPost({ action: "planDelete", id: pid });
+      render(); return;
     }
     if (a === "send-msg") {
       var txt = (document.querySelector("[data-msg-text]") || {}).value || "";
       if (!txt.trim()) return;
       var aud = (document.querySelector("[data-msg-audience]") || {}).value || "staff";
       DB.messages.unshift({ id: "M" + Date.now(), audience: aud, text: txt.trim(), by: nm(session.name), when: fmtDate(todayISO()) });
-      persist(); render(); return;
+      persist();
+      apiPost({ action: "message", audience: aud, text: txt.trim(), by: nm(session.name) });
+      render(); return;
     }
   });
   document.addEventListener("submit", function (e) {
     var f = e.target.closest('[data-form="login"]');
     if (!f) return;
     e.preventDefault();
+    if (API_URL) {
+      apiPost({ action: "login", username: f.username.value, password: f.password.value }).then(function (res) {
+        if (res && res.ok && res.result) {
+          var u = res.result;
+          session = { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr } };
+          signIn(session);
+        } else {
+          var e1 = document.getElementById("loginErr");
+          if (e1) e1.textContent = L("Wrong username or password", "اسم المستخدم أو كلمة السر غلط");
+        }
+      });
+      return;
+    }
     var acc = accountByLogin(f.username.value, f.password.value);
     if (!acc) {
       var err = document.getElementById("loginErr");
@@ -1759,6 +1878,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       DB.marks[spec[0]][subId] = DB.marks[spec[0]][subId] || { term1: 0, term2: 0, target: 0 };
       DB.marks[spec[0]][subId][spec[1]] = val;
       persist();
+      apiPost({ action: "mark", studentId: spec[0], subject: subId, field: spec[1], value: val });
       var sel = document.querySelector("[data-mb-class]");
       if (sel) {
         var cls = classById(sel.value), kids2 = studentsOfClass(cls), sub2 = subjectById(cls.subject);
@@ -1792,6 +1912,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }
     if (!location.hash) location.hash = session ? "#/home" : "#/login";
     render();
+    loadLive();
   })();
 })();
 
