@@ -1416,12 +1416,33 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   }
   function loadLive() {
     if (!API_URL) return;
-    apiGet().then(function (snap) {
-      D = window.SCHOOL_DATA = hydrate(snap);
-      DB = { v: 1, attendance: {}, timetable: {}, marks: {}, plans: [], messages: [] };
-      LIVE = true;
-      render();
-    }).catch(function () { /* stay on the bundled demo data */ });
+    var attempt = 0;
+    function go() {
+      attempt++;
+      apiGet().then(function (snap) {
+        D = window.SCHOOL_DATA = hydrate(snap);
+        DB = { v: 1, attendance: {}, timetable: {}, marks: {},
+               plans: (D.plans || []).slice(),
+               messages: (D.messages || []).slice() };
+        LIVE = true;
+        render();
+        var b = document.getElementById("liveBanner");
+        if (b) b.parentNode.removeChild(b);
+      }).catch(function () {
+        if (attempt < 2) { setTimeout(go, 1500); return; }
+        liveError();
+      });
+    }
+    go();
+  }
+  function liveError() {
+    if (document.getElementById("liveBanner")) return;
+    var d = document.createElement("div");
+    d.id = "liveBanner";
+    d.textContent = L("Can't reach the school server - showing demo data. Tap here to retry.", "مش قادر يوصل لسيرفر المدرسة - بتشوف بيانات تجريبية. اضغط هنا للمحاولة تاني.");
+    d.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:9999;background:#b91c1c;color:#fff;font:600 13px/1.45 system-ui,sans-serif;padding:10px 14px;text-align:center;cursor:pointer";
+    d.onclick = function () { d.parentNode.removeChild(d); loadLive(); };
+    document.body.appendChild(d);
   }
 
   /* ---------- stage-1 local store (browser only) ---------- */
