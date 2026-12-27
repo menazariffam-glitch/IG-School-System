@@ -244,6 +244,41 @@ html[dir="rtl"] .back-ic{transform:none}
   .view{padding-bottom:24px}
 }
 
+/* ---------- stage 2 modules ---------- */
+textarea{font-family:inherit;font-size:15px;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#fbfdfc;color:var(--ink);width:100%;resize:vertical}
+textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
+.select.wide{max-width:none;width:100%}
+.avatar.sm{width:32px;height:32px;font-size:11px}
+.att-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.att-head h2{font-size:16px}
+.att-list{display:grid;gap:6px}
+.att-row{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.att-name{flex:1;font-size:14px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att-btns{display:flex;gap:4px;flex:none}
+.att-btn{width:34px;height:32px;border-radius:9px;border:1px solid var(--line);background:#f7faf9;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer}
+.att-btn.is-on.att-P{background:var(--ok-soft);border-color:#b9e2c8;color:var(--ok)}
+.att-btn.is-on.att-L{background:var(--warn-soft);border-color:#f2d9b6;color:var(--warn)}
+.att-btn.is-on.att-A{background:var(--bad-soft);border-color:#f3c4c4;color:var(--bad)}
+.hist-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #f0f4f3;font-size:13.5px}
+.hist-row:last-child{border-bottom:0}
+.mark-input{width:64px;padding:7px 8px;text-align:center;font-size:14px}
+.mark-entry td{padding:6px 4px}
+.mark-entry tfoot td{font-weight:700;border-top:2px solid var(--line);color:var(--brand)}
+.plan-form{display:grid;gap:8px;margin-top:10px}
+.row-btns{display:flex;gap:8px}
+.plan-card{display:grid;gap:6px}
+.plan-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.plan-card p{font-size:13.5px;color:#41524e}
+.plan-card .hw{color:var(--ink)}
+.msg-card{display:grid;gap:8px}
+.msg-card p{font-size:14px;white-space:pre-wrap}
+.tt-edit{width:100%;background:none;border:0;border-top:1px solid #f0f4f3;text-align:start;cursor:pointer;font-family:inherit;color:inherit}
+.tt-edit:first-of-type{border-top:0}
+.tt-edit .ic{width:16px;height:16px;color:#a9b8b4}
+.slot-editor{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+
+.plan-card .link-btn{justify-self:start;font-size:13px}
+
 </style>
 </head>
 <body>
@@ -418,6 +453,13 @@ html[dir="rtl"] .back-ic{transform:none}
       else if (r > 0.88) state = "L";
       return { date: day.toISOString().slice(0, 10), state: state };
     });
+  });
+
+  // a few visible absences/lates so lists are not all present
+  students.forEach(function (s, si) {
+    if (si % 7 === 3) attendance[s.id][18].state = "L";
+    if (si % 11 === 5) attendance[s.id][17].state = "A";
+    if (si % 13 === 2) attendance[s.id][19].state = "A";
   });
 
   // timetable: 6 periods x 5 days per form group, subjects rotated
@@ -602,7 +644,7 @@ html[dir="rtl"] .back-ic{transform:none}
   var MODULES = [
     { id: "planner", group: "learn", en: "Planner", ar: "خطط الدروس", icon: "book",
       descEn: "Lesson plans with rich media, homework, outcomes and class attendance.",
-      descAr: "خطط دروس بوسائط متعددة، واجبات، نواتج تعلم وحضور الحصة." },
+      descAr: "خطط دروس بوسائط متعددة، واجبات، نواتج تعلم وحضور الحصة.", built: true },
     { id: "departments", group: "learn", en: "Departments", ar: "الأقسام", icon: "building",
       descEn: "Learning areas, scope and sequence, and department documents.",
       descAr: "مجالات التعلم وتسلسل المنهج وملفات الأقسام." },
@@ -630,7 +672,7 @@ html[dir="rtl"] .back-ic{transform:none}
       descAr: "طلبات التحاق أونلاين، قائمة أولويات، قبول أو رفض." },
     { id: "attendance", group: "people", en: "Attendance", ar: "الحضور", icon: "check",
       descEn: "Take attendance for form groups, set future absences, report patterns.",
-      descAr: "تسجيل حضور الفصول، تسجيل غياب مسبق، تقارير الغياب." },
+      descAr: "تسجيل حضور الفصول، تسجيل غياب مسبق، تقارير الغياب.", built: true },
     { id: "behaviour", group: "people", en: "Behaviour", ar: "السلوك", icon: "flag",
       descEn: "Positive and negative behaviour notes with follow-up.",
       descAr: "ملاحظات سلوك إيجابي وسلبي مع متابعة." },
@@ -646,7 +688,7 @@ html[dir="rtl"] .back-ic{transform:none}
 
     { id: "markbook", group: "assess", en: "Markbook", ar: "سجل الدرجات", icon: "chart",
       descEn: "Continuous academic records, visible to students and parents.",
-      descAr: "تسجيل مستمر للدرجات، ظاهر للطلبة وأولياء الأمور." },
+      descAr: "تسجيل مستمر للدرجات، ظاهر للطلبة وأولياء الأمور.", built: true },
     { id: "rubrics", group: "assess", en: "Rubrics", ar: "معايير التقييم", icon: "list",
       descEn: "Clickable rubrics and progress tracking over time.",
       descAr: "معايير تقييم تفاعلية ومتابعة التقدم." },
@@ -662,7 +704,7 @@ html[dir="rtl"] .back-ic{transform:none}
 
     { id: "messenger", group: "other", en: "Messenger", ar: "الرسائل", icon: "message",
       descEn: "Message groups of staff, students and parents by email, SMS or wall.",
-      descAr: "رسائل لمجموعات من الموظفين والطلبة وأولياء الأمور." },
+      descAr: "رسائل لمجموعات من الموظفين والطلبة وأولياء الأمور.", built: true },
     { id: "finance", group: "other", en: "Finance", ar: "المالية", icon: "wallet",
       descEn: "Fees, invoices, receipts, payments and expenses.",
       descAr: "المصاريف والفواتير والإيصالات والمدفوعات." },
@@ -675,7 +717,7 @@ html[dir="rtl"] .back-ic{transform:none}
       descAr: "المستخدمين والعائلات والقبول والبيانات الطبية." },
     { id: "timetableadmin", group: "admin", en: "Timetable admin", ar: "إدارة الجدول", icon: "calendar",
       descEn: "Courses, classes, enrolment and timetable framework.",
-      descAr: "المواد والفصول والتسجيل وإطار الجدول." },
+      descAr: "المواد والفصول والتسجيل وإطار الجدول.", built: true },
     { id: "system", group: "admin", en: "System admin", ar: "إدارة النظام", icon: "settings", built: true, adminOnly: true,
       descEn: "Settings, modules, themes and updates.",
       descAr: "الإعدادات والأقسام والمظهر والتحديثات." }
@@ -809,9 +851,16 @@ html[dir="rtl"] .back-ic{transform:none}
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin"].indexOf(r.path) >= 0) return moduleTitle(r.path);
     var map = { home: "home", students: "students", classes: "classes", timetable: "timetable", staff: "staff", users: "users", settings: "settings" };
     return t(map[r.path] || "home");
   }
+  var ROUTE_FOR = {
+    students: "students", staff: "staff", timetable: "timetable", formgroups: "classes", users: "users",
+    attendance: "attendance", markbook: "markbook", planner: "planner", messenger: "messenger",
+    timetableadmin: "timetableadmin", schooladmin: "settings", system: "settings"
+  };
+  function routeFor(m) { return m.built ? "#/" + (ROUTE_FOR[m.id] || m.id) : "#/soon/" + m.id; }
   function moduleTitle(id) {
     var m = MODULES.filter(function (x) { return x.id === id; })[0];
     return m ? L(m.en, m.ar) : id;
@@ -822,14 +871,14 @@ html[dir="rtl"] .back-ic{transform:none}
         if (m.group !== g.id) return false;
         if (m.adminOnly && session.role !== "admin") return false;
         if (session.role === "student" || session.role === "parent") {
-          return m.id === "timetable" || m.id === "messenger" || m.id === "students";
+          return ["timetable", "messenger", "attendance", "markbook", "planner"].indexOf(m.id) >= 0;
         }
         return true;
       });
       if (!mods.length) return "";
       return '<div class="nav-group"><div class="nav-label">' + t(g.key) + "</div>" +
         mods.map(function (m) {
-          var href = m.built ? "#/" + (m.id === "formgroups" ? "classes" : m.id) : "#/soon/" + m.id;
+          var href = routeFor(m);
           return '<a class="nav-item" href="' + href + '">' + icon(m.icon) +
             "<span>" + L(m.en, m.ar) + "</span>" +
             (m.built ? "" : '<em class="chip chip-quiet">' + t("soon") + "</em>") + "</a>";
@@ -912,8 +961,18 @@ html[dir="rtl"] .back-ic{transform:none}
       : D.students;
     var active = list.filter(function (s) { return s.status === "active"; });
     var rate = 0;
-    D.students.forEach(function (s) { rate += attendanceStats(s.id).rate; });
-    rate = Math.round(rate / D.students.length);
+    var today = todayISO();
+    var savedAny = false;
+    D.formGroups.forEach(function (f) {
+      var reg = DB.attendance[f.id] && DB.attendance[f.id][today];
+      if (!reg) return;
+      savedAny = true;
+      var kids = studentsIn(f.id), p = 0;
+      kids.forEach(function (s) { if (reg[s.id] === "P") p++; });
+      rate += (p / kids.length) * 100;
+    });
+    if (savedAny) rate = Math.round(rate / D.formGroups.length);
+    else { D.students.forEach(function (s) { rate += attendanceStats(s.id).rate; }); rate = Math.round(rate / D.students.length); }
 
     var stats = isOwn
       ? statCard("attendance", t("attendanceRate"), attendanceStats(session.personId).rate + "%", "students")
@@ -926,7 +985,7 @@ html[dir="rtl"] .back-ic{transform:none}
       var mods = MODULES.filter(function (m) {
         if (m.group !== g.id) return false;
         if (m.adminOnly && session.role !== "admin") return false;
-        if (isOwn) return m.id === "timetable" || m.id === "messenger";
+        if (isOwn) return ["timetable", "messenger", "attendance", "markbook", "planner"].indexOf(m.id) >= 0;
         return true;
       });
       if (!mods.length) return "";
@@ -966,7 +1025,7 @@ html[dir="rtl"] .back-ic{transform:none}
       '<span class="stat-label">' + label + "</span></" + tag + ">";
   }
   function modTile(m) {
-    var href = m.built ? "#/" + (m.id === "formgroups" ? "classes" : m.id) : "#/soon/" + m.id;
+    var href = routeFor(m);
     return '<a class="mod' + (m.built ? "" : " is-soon") + '" href="' + href + '">' +
       '<span class="mod-ic">' + icon(m.icon) + "</span>" +
       '<span class="mod-name">' + L(m.en, m.ar) + "</span>" +
@@ -1267,6 +1326,297 @@ html[dir="rtl"] .back-ic{transform:none}
         "المرحلة الأولى فيها الطلبة والفصول والموظفين والجدول والحسابات شغالة. القسم ده هو اللي بعده.") + "</p></div>";
   }
 
+
+  /* ---------- stage-1 local store (browser only) ---------- */
+  var STORE_KEY = "igs.store.v1";
+  var DB = (function () {
+    var raw = readStore(STORE_KEY);
+    var d = null;
+    try { d = raw ? JSON.parse(raw) : null; } catch (e) { d = null; }
+    if (!d || d.v !== 1) {
+      var t0 = new Date();
+      var iso = function (back) { var x = new Date(t0.getTime() - back * 86400000); return x.getFullYear() + "-" + (x.getMonth() < 9 ? "0" : "") + (x.getMonth() + 1) + "-" + (x.getDate() < 10 ? "0" : "") + x.getDate(); };
+      d = {
+        v: 1, attendance: {}, timetable: {}, marks: {},
+        plans: [
+          { id: "P1", classId: "C1", title: "Fractions: adding and subtracting", date: iso(2), notes: "Recap equivalent fractions, then worked examples on the board.", homework: "Exercise 4B, questions 1-12", by: "Youssef Adel" },
+          { id: "P2", classId: "C1", title: "Fractions: word problems", date: iso(0), notes: "Group work on the three problem cards, then review as a class.", homework: "Worksheet 4C", by: "Youssef Adel" },
+          { id: "P3", classId: "C2", title: "Writing a formal letter", date: iso(1), notes: "Structure and tone; students draft the opening paragraph.", homework: "Finish the draft letter", by: "Mariam Hassan" }
+        ],
+        messages: [
+          { id: "M1", audience: "parents", text: "Parents evening is on Thursday 7 January, 4pm to 7pm in the main hall. Please reply to confirm your slot.", by: "Tariq Mansour", when: iso(1) }
+        ]
+      };
+    }
+    return d;
+  })();
+  function persist() { writeStore(STORE_KEY, JSON.stringify(DB)); }
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function todayISO() { var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function timetableFor(fgId) { return DB.timetable[fgId] || D.timetable[fgId]; }
+  function marksFor(studentId) { return DB.marks[studentId] || D.marks[studentId] || {}; }
+  function plansFor(classId) {
+    return DB.plans.filter(function (p) { return p.classId === classId; }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  }
+  function myClassList() {
+    if (session.role === "teacher") return D.classes.filter(function (c) { return c.teacher === session.personId; });
+    if (session.role === "admin") return D.classes;
+    var st = studentById(session.personId);
+    return D.classes.filter(function (c) { return c.formGroup === st.formGroup; });
+  }
+  function myFormGroups() {
+    if (session.role === "admin") return D.formGroups;
+    if (session.role === "teacher") {
+      var ids = {};
+      D.classes.forEach(function (c) { if (c.teacher === session.personId) ids[c.formGroup] = 1; });
+      D.formGroups.forEach(function (f) { if (f.tutor === session.personId) ids[f.id] = 1; });
+      return D.formGroups.filter(function (f) { return ids[f.id]; });
+    }
+    var st = studentById(session.personId);
+    return D.formGroups.filter(function (f) { return f.id === st.formGroup; });
+  }
+  function registerFor(fgId, date) {
+    var reg = DB.attendance[fgId] && DB.attendance[fgId][date];
+    if (reg) return reg;
+    var out = {};
+    studentsIn(fgId).forEach(function (s) {
+      var demo = (D.attendance[s.id] || []).filter(function (r) { return r.date === date; })[0];
+      out[s.id] = demo ? demo.state : "P";
+    });
+    return out;
+  }
+  function registerSaved(fgId, date) { return !!(DB.attendance[fgId] && DB.attendance[fgId][date]); }
+  function fgAttendanceRate(fgId) {
+    var kids = studentsIn(fgId);
+    if (!kids.length) return 0;
+    var sum = 0;
+    kids.forEach(function (s) { sum += attendanceStats(s.id).rate; });
+    return Math.round(sum / kids.length);
+  }
+
+  var T2 = {
+    register: ["Register", "كشف الحضور"],
+    saved: ["Saved", "اتسجل"],
+    markAllPresent: ["All present", "الكل حاضر"],
+    history: ["Last days", "الأيام الأخيرة"],
+    myAttendance: ["My attendance", "حضوري"],
+    average: ["Average", "المتوسط"],
+    addPlan: ["Add lesson plan", "إضافة خطة درس"],
+    lessonTitle: ["Title", "العنوان"],
+    notes: ["Notes", "ملاحظات"],
+    homework: ["Homework", "الواجب"],
+    date: ["Date", "التاريخ"],
+    save: ["Save", "حفظ"],
+    send: ["Send", "إرسال"],
+    message: ["Message", "الرسالة"],
+    audience: ["To", "إلى"],
+    allStaff: ["All staff", "كل الموظفين"],
+    allParents: ["All parents", "كل أولياء الأمور"],
+    formGroupAud: ["A form group", "فصل"],
+    wall: ["Message wall", "حائط الرسائل"],
+    delete: ["Delete", "حذف"],
+    noPlans: ["No lesson plans yet for this class", "مفيش خطط دروس للفصل ده لسه"],
+    slotEditor: ["Edit period", "تعديل الحصة"],
+    cancel: ["Cancel", "إلغاء"],
+    pickClass: ["Class", "الفصل"],
+    writtenBy: ["By", "بواسطة"],
+    studentMarks: ["My marks", "درجاتي"],
+    classAvg: ["Class average", "متوسط الفصل"],
+    nothingYet: ["Nothing here yet", "مفيش حاجة هنا لسه"],
+    attendanceNote: ["Tap a student's P / L / A. Every tap saves.", "اضغط P / L / A جنب اسم الطالب. كل ضغطة بتتحفظ."],
+    timetableAdminNote: ["Tap a period to change its subject, teacher or room.", "اضغط على حصة تغيّر المادة أو المدرس أو القاعة."],
+    markbookNote: ["Type a mark and press Tab or tap away - it saves.", "اكتب الدرجة واطلع برة الخانة - بتتحفظ."]
+  };
+  Object.keys(T2).forEach(function (k) { T[k] = T2[k]; });
+
+  /* ---------- attendance ---------- */
+  function attendanceScreen() {
+    if (session.role === "student" || session.role === "parent") return ownAttendance();
+    var fgs = myFormGroups();
+    var fgId = ui.attFg && fgs.some(function (f) { return f.id === ui.attFg; }) ? ui.attFg : fgs[0].id;
+    var date = todayISO();
+    var reg = registerFor(fgId, date);
+    var kids = studentsIn(fgId);
+    var p = 0, l = 0, a = 0;
+    kids.forEach(function (s) { if (reg[s.id] === "P") p++; else if (reg[s.id] === "L") l++; else a++; });
+    var picker = fgs.length > 1 ? '<div class="tools"><select class="select" data-att-fg>' + fgs.map(function (f) {
+      return '<option value="' + f.id + '"' + (f.id === fgId ? " selected" : "") + ">" + nm(f) + "</option>";
+    }).join("") + "</select></div>" : '<h2 class="group-label">' + nm(fgs[0]) + "</h2>";
+    var rows = kids.map(function (s) {
+      var st = reg[s.id] || "P";
+      return '<div class="att-row"><span class="avatar sm">' + initials(s) + "</span>" +
+        '<span class="att-name">' + personName(s) + "</span>" +
+        '<span class="att-btns">' +
+        ["P", "L", "A"].map(function (code) {
+          return '<button class="att-btn att-' + code + (st === code ? " is-on" : "") + '" data-att="' + code + '" data-sid="' + s.id + '" data-fg="' + fgId + '" data-date="' + date + '">' + code + "</button>";
+        }).join("") + "</span></div>";
+    }).join("");
+    var hist = D.days.slice(-6).reverse().map(function (d) {
+      var saved = DB.attendance[fgId] && DB.attendance[fgId][d];
+      var pp = 0, aa = 0, ll = 0;
+      kids.forEach(function (s) {
+        var st = saved ? saved[s.id] : ((D.attendance[s.id] || []).filter(function (r) { return r.date === d; })[0] || {}).state;
+        if (st === "P") pp++; else if (st === "L") ll++; else if (st === "A") aa++;
+      });
+      return '<div class="hist-row"><span>' + fmtDate(d) + "</span>" +
+        '<span class="muted small">' + t("present") + " " + pp + " · " + t("late") + " " + ll + " · " + t("absent") + " " + aa + "</span></div>";
+    }).join("");
+    return '<div class="page">' + picker +
+      '<section class="card att-head"><div><h2>' + t("register") + "</h2>" +
+      '<span class="muted small">' + fmtDate(date) + " · " + nm(fgById(fgId)) + "</span></div>" +
+      '<div class="chips"><span class="chip chip-ok">' + t("present") + " " + p + "</span>" +
+      '<span class="chip chip-warn">' + t("late") + " " + l + "</span>" +
+      '<span class="chip chip-bad">' + t("absent") + " " + a + "</span></div></section>" +
+      '<div class="att-list">' + rows + "</div>" +
+      '<p class="foot-note">' + t("attendanceNote") + (registerSaved(fgId, date) ? " · " + t("saved") : "") + "</p>" +
+      '<h3 class="sub-label">' + t("history") + "</h3>" +
+      '<section class="card">' + hist + "</section></div>";
+  }
+  function ownAttendance() {
+    var st = studentById(session.personId);
+    var s2 = attendanceStats(st.id);
+    var rows = s2.rows.slice().reverse().map(function (r) {
+      var tone = r.state === "P" ? "ok" : r.state === "L" ? "warn" : "bad";
+      var label = r.state === "P" ? "present" : r.state === "L" ? "late" : "absent";
+      return '<div class="row plain"><span class="row-main"><strong>' + fmtDate(r.date) + "</strong></span>" +
+        '<span class="chip chip-' + tone + '">' + t(label) + "</span></div>";
+    }).join("");
+    return '<div class="page"><section class="card"><div class="ring-row">' +
+      '<div class="ring" style="--pct:' + s2.rate + '"><span>' + s2.rate + "%</span></div>" +
+      '<div class="ring-legend">' + legend("present", s2.present, "ok") + legend("late", s2.late, "warn") + legend("absent", s2.absent, "bad") + "</div>" +
+      "</div></section><h3 class=\"sub-label\">" + t("history") + "</h3>" +
+      '<div class="list">' + rows + "</div></div>";
+  }
+
+  /* ---------- markbook ---------- */
+  function markbookScreen() {
+    if (session.role === "student" || session.role === "parent") {
+      var st = studentById(session.personId);
+      var m0 = marksFor(st.id);
+      return '<div class="page"><h2 class="group-label">' + personName(st) + " · " + t("studentMarks") + "</h2>" +
+        '<section class="card"><table class="marks"><thead><tr><th>' + t("subject") + "</th><th>" + t("term1") + "</th><th>" + t("term2") + "</th><th>" + t("target") + "</th></tr></thead><tbody>" +
+        D.subjects.map(function (sub) {
+          var r = m0[sub.id] || { term1: 0, term2: 0, target: 0 };
+          return "<tr><td>" + nm(sub) + "</td><td>" + r.term1 + '</td><td><div class="bar"><span style="width:' + r.term2 + '%"></span></div><b>' + r.term2 + "</b></td><td>" + r.target + "</td></tr>";
+        }).join("") + "</tbody></table></section></div>";
+    }
+    var list = myClassList();
+    var cid = ui.mbClass && list.some(function (c) { return c.id === ui.mbClass; }) ? ui.mbClass : list[0].id;
+    var c = classById(cid), kids = studentsOfClass(c), sub = subjectById(c.subject);
+    var sums = { term1: 0, term2: 0, target: 0 };
+    var body = kids.map(function (s) {
+      var r = marksFor(s.id)[sub.id] || { term1: 0, term2: 0, target: 0 };
+      sums.term1 += Number(r.term1); sums.term2 += Number(r.term2); sums.target += Number(r.target);
+      return "<tr><td>" + personName(s) + "</td>" +
+        ['term1', 'term2', 'target'].map(function (f) {
+          return '<td><input class="mark-input" type="number" min="0" max="100" value="' + r[f] + '" data-mark="' + s.id + ":" + f + '" data-sub="' + sub.id + '" inputmode="numeric"></td>';
+        }).join("") + "</tr>";
+    }).join("");
+    var n = kids.length || 1;
+    return '<div class="page">' +
+      '<div class="tools"><select class="select wide" data-mb-class>' + list.map(function (x) {
+        return '<option value="' + x.id + '"' + (x.id === cid ? " selected" : "") + ">" + nm(subjectById(x.subject)) + " · " + nm(fgById(x.formGroup)) + "</option>";
+      }).join("") + "</select></div>" +
+      '<p class="foot-note">' + personName(staffById(c.teacher)) + " · " + t("room") + " " + c.room + " · " + t("markbookNote") + "</p>" +
+      '<section class="card"><table class="marks mark-entry"><thead><tr><th>' + t("studentsCount") + "</th><th>" + t("term1") + "</th><th>" + t("term2") + "</th><th>" + t("target") + "</th></tr></thead><tbody>" +
+      body + "</tbody><tfoot><tr><td>" + t("classAvg") + "</td>" +
+      "<td>" + Math.round(sums.term1 / n) + "</td><td>" + Math.round(sums.term2 / n) + "</td><td>" + Math.round(sums.target / n) + "</td></tr></tfoot></table></section></div>";
+  }
+
+  /* ---------- planner ---------- */
+  function plannerScreen() {
+    var list = myClassList();
+    var canEdit = session.role === "admin" || session.role === "teacher";
+    var cid = ui.plClass && list.some(function (c) { return c.id === ui.plClass; }) ? ui.plClass : list[0].id;
+    var c = classById(cid);
+    var plans = plansFor(cid);
+    var form = canEdit ? '<section class="card"><h3 class="sub-label">' + t("addPlan") + "</h3>" +
+      '<div class="plan-form">' +
+      '<input data-plan="title" placeholder="' + t("lessonTitle") + '">' +
+      '<input data-plan="date" type="date" value="' + todayISO() + '">' +
+      '<textarea data-plan="notes" rows="2" placeholder="' + t("notes") + '"></textarea>' +
+      '<input data-plan="homework" placeholder="' + t("homework") + '">' +
+      '<button class="btn primary" data-action="add-plan" data-class="' + cid + '">' + t("save") + "</button>" +
+      "</div></section>" : "";
+    var items = plans.length ? plans.map(function (p) {
+      return '<section class="card plan-card"><div class="plan-top"><strong>' + p.title + "</strong>" +
+        '<span class="muted small">' + fmtDate(p.date) + "</span></div>" +
+        (p.notes ? "<p>" + p.notes + "</p>" : "") +
+        (p.homework ? '<p class="hw"><b>' + t("homework") + ":</b> " + p.homework + "</p>" : "") +
+        '<span class="muted small">' + t("writtenBy") + " " + p.by + "</span>" +
+        (canEdit ? ' <button class="link-btn" data-action="del-plan" data-plan-id="' + p.id + '">' + t("delete") + "</button>" : "") +
+        "</section>";
+    }).join("") : '<p class="empty">' + t("noPlans") + "</p>";
+    return '<div class="page">' +
+      '<div class="tools"><select class="select wide" data-pl-class>' + list.map(function (x) {
+        return '<option value="' + x.id + '"' + (x.id === cid ? " selected" : "") + ">" + nm(subjectById(x.subject)) + " · " + nm(fgById(x.formGroup)) + "</option>";
+      }).join("") + "</select></div>" + form + items + "</div>";
+  }
+
+  /* ---------- messenger ---------- */
+  function messengerScreen() {
+    var canPost = session.role === "admin" || session.role === "teacher";
+    var audiences = [{ v: "staff", label: t("allStaff") }, { v: "parents", label: t("allParents") }];
+    if (canPost) {
+      myFormGroups().forEach(function (f) { audiences.push({ v: "fg:" + f.id, label: nm(f) }); });
+    }
+    var compose = canPost ? '<section class="card"><h3 class="sub-label">' + t("message") + "</h3>" +
+      '<div class="plan-form">' +
+      '<select class="select wide" data-msg-audience>' + audiences.map(function (a) { return '<option value="' + a.v + '">' + a.label + "</option>"; }).join("") + "</select>" +
+      '<textarea data-msg-text rows="3" placeholder="' + t("message") + '"></textarea>' +
+      '<button class="btn primary" data-action="send-msg">' + t("send") + "</button></div></section>" : "";
+    var st = session.role === "student" || session.role === "parent" ? studentById(session.personId) : null;
+    var msgs = DB.messages.filter(function (m) {
+      if (!st) return true;
+      return m.audience === "parents" || m.audience === "fg:" + st.formGroup;
+    });
+    var wall = msgs.length ? msgs.map(function (m) {
+      var aud = m.audience === "staff" ? t("allStaff") : m.audience === "parents" ? t("allParents") : nm(fgById(m.audience.slice(3)) || { en: m.audience, ar: m.audience });
+      return '<section class="card msg-card"><div class="plan-top"><strong>' + m.by + '</strong><span class="muted small">' + (/^\d{4}-\d{2}-\d{2}$/.test(m.when) ? fmtDate(m.when) : m.when) + "</span></div>" +
+        "<p>" + m.text + "</p>" +
+        '<div class="chips"><span class="chip chip-quiet">' + t("audience") + ": " + aud + "</span></div></section>";
+    }).join("") : '<p class="empty">' + t("nothingYet") + "</p>";
+    return '<div class="page">' + compose + '<h3 class="sub-label">' + t("wall") + "</h3>" + wall + "</div>";
+  }
+
+  /* ---------- timetable admin ---------- */
+  function timetableAdminScreen() {
+    if (session.role !== "admin") return homeScreen();
+    var fgId = ui.ttFg || D.formGroups[0].id;
+    var grid = timetableFor(fgId);
+    var picker = '<div class="tools"><select class="select" data-tt-fg>' + D.formGroups.map(function (f) {
+      return '<option value="' + f.id + '"' + (f.id === fgId ? " selected" : "") + ">" + nm(f) + "</option>";
+    }).join("") + "</select></div>";
+    var days = D.weekdays.map(function (wd, di) {
+      return '<section class="card day-card"><h3 class="day-head">' + nm(wd) + "</h3>" +
+        D.periods.map(function (p, pi) {
+          var cell = grid[di][pi], sub = subjectById(cell.subject);
+          return '<button class="tt-row tt-edit" data-slot="' + di + ":" + pi + '">' +
+            '<span class="tt-period">' + p.n + "</span>" +
+            '<span class="tt-sub">' + nm(sub) + '<em class="muted small">' + personName(staffById(cell.teacher)) + " · " + cell.room + "</em></span>" +
+            icon("edit") + "</button>";
+        }).join("") + "</section>";
+    }).join("");
+    var editor = "";
+    if (ui.slot) {
+      var parts = ui.slot.split(":"), di = Number(parts[0]), pi = Number(parts[1]);
+      var cell = grid[di][pi];
+      editor = '<section class="card slot-editor"><h3 class="sub-label">' + t("slotEditor") + " · " + nm(D.weekdays[di]) + " · " + t("day") + " " + (pi + 1) + "</h3>" +
+        '<div class="plan-form">' +
+        '<select class="select wide" data-slot-subject>' + D.subjects.map(function (s) {
+          return '<option value="' + s.id + '"' + (s.id === cell.subject ? " selected" : "") + ">" + nm(s) + "</option>";
+        }).join("") + "</select>" +
+        '<select class="select wide" data-slot-teacher>' + D.staff.filter(function (x) { return x.role === "teacher"; }).map(function (x) {
+          return '<option value="' + x.id + '"' + (x.id === cell.teacher ? " selected" : "") + ">" + personName(x) + "</option>";
+        }).join("") + "</select>" +
+        '<input data-slot-room value="' + cell.room + '" placeholder="' + t("room") + '">' +
+        '<div class="row-btns"><button class="btn primary" data-action="save-slot" data-fg="' + fgId + '" data-slot="' + ui.slot + '">' + t("save") + "</button>" +
+        '<button class="btn ghost" data-action="cancel-slot">' + t("cancel") + "</button></div>" +
+        "</div></section>";
+    }
+    return '<div class="page">' + picker + '<p class="foot-note">' + t("timetableAdminNote") + "</p>" + editor + days + "</div>";
+  }
+
   /* ---------- render ---------- */
   function render() {
     var r = route();
@@ -1286,7 +1636,12 @@ html[dir="rtl"] .back-ic{transform:none}
     else if (r.path === "timetable") inner = timetableScreen();
     else if (r.path === "staff") inner = staffScreen();
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
-    else if (r.path === "settings") inner = settingsScreen();
+    else if (r.path === "settings" || r.path === "schooladmin" || r.path === "system") inner = settingsScreen();
+    else if (r.path === "attendance") inner = attendanceScreen();
+    else if (r.path === "markbook") inner = markbookScreen();
+    else if (r.path === "planner") inner = plannerScreen();
+    else if (r.path === "messenger") inner = messengerScreen();
+    else if (r.path === "timetableadmin") inner = timetableAdminScreen();
     else if (r.path === "soon") inner = soonScreen(r.id);
     else inner = homeScreen();
     app.innerHTML = shell(inner);
@@ -1295,7 +1650,7 @@ html[dir="rtl"] .back-ic{transform:none}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -1310,6 +1665,51 @@ html[dir="rtl"] .back-ic{transform:none}
     }
     if (el.hasAttribute("data-tab")) { ui.tab = el.getAttribute("data-tab"); render(); return; }
     if (el.hasAttribute("data-setlang")) { setLang(el.getAttribute("data-setlang")); return; }
+    if (el.hasAttribute("data-att")) {
+      var fgA = el.getAttribute("data-fg"), dtA = el.getAttribute("data-date"), sidA = el.getAttribute("data-sid");
+      DB.attendance[fgA] = DB.attendance[fgA] || {};
+      DB.attendance[fgA][dtA] = DB.attendance[fgA][dtA] || registerFor(fgA, dtA);
+      DB.attendance[fgA][dtA][sidA] = el.getAttribute("data-att");
+      persist(); render(); return;
+    }
+    if (el.hasAttribute("data-slot") && !el.hasAttribute("data-action")) {
+      ui.slot = el.getAttribute("data-slot"); render(); return;
+    }
+    if (a === "cancel-slot") { ui.slot = null; render(); return; }
+    if (a === "save-slot") {
+      var fgS = el.getAttribute("data-fg"), slotS = el.getAttribute("data-slot").split(":");
+      var subS = document.querySelector("[data-slot-subject]").value;
+      var teaS = document.querySelector("[data-slot-teacher]").value;
+      var roomS = document.querySelector("[data-slot-room]").value || "-";
+      var gridS = timetableFor(fgS).map(function (r) { return r.slice(); });
+      gridS[Number(slotS[0])][Number(slotS[1])] = { subject: subS, teacher: teaS, room: roomS };
+      DB.timetable[fgS] = gridS; ui.slot = null; persist(); render(); return;
+    }
+    if (a === "add-plan") {
+      var clsP = el.getAttribute("data-class");
+      var titleP = (document.querySelector('[data-plan="title"]') || {}).value || "";
+      if (!titleP.trim()) return;
+      DB.plans.push({
+        id: "P" + Date.now(), classId: clsP, title: titleP.trim(),
+        date: (document.querySelector('[data-plan="date"]') || {}).value || todayISO(),
+        notes: (document.querySelector('[data-plan="notes"]') || {}).value || "",
+        homework: (document.querySelector('[data-plan="homework"]') || {}).value || "",
+        by: nm(session.name)
+      });
+      persist(); render(); return;
+    }
+    if (a === "del-plan") {
+      var pid = el.getAttribute("data-plan-id");
+      DB.plans = DB.plans.filter(function (p) { return p.id !== pid; });
+      persist(); render(); return;
+    }
+    if (a === "send-msg") {
+      var txt = (document.querySelector("[data-msg-text]") || {}).value || "";
+      if (!txt.trim()) return;
+      var aud = (document.querySelector("[data-msg-audience]") || {}).value || "staff";
+      DB.messages.unshift({ id: "M" + Date.now(), audience: aud, text: txt.trim(), by: nm(session.name), when: fmtDate(todayISO()) });
+      persist(); render(); return;
+    }
   });
   document.addEventListener("submit", function (e) {
     var f = e.target.closest('[data-form="login"]');
@@ -1347,6 +1747,19 @@ html[dir="rtl"] .back-ic{transform:none}
   document.addEventListener("change", function (e) {
     if (e.target.matches("[data-filter-fg]")) applyFilters();
     if (e.target.matches("[data-fg-pick]")) { ui.fg = e.target.value; render(); }
+    if (e.target.matches("[data-att-fg]")) { ui.attFg = e.target.value; render(); }
+    if (e.target.matches("[data-mb-class]")) { ui.mbClass = e.target.value; render(); }
+    if (e.target.matches("[data-pl-class]")) { ui.plClass = e.target.value; render(); }
+    if (e.target.matches("[data-tt-fg]")) { ui.ttFg = e.target.value; ui.slot = null; render(); }
+    if (e.target.matches("[data-mark]")) {
+      var spec = e.target.getAttribute("data-mark").split(":");
+      var subId = e.target.getAttribute("data-sub");
+      var val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+      DB.marks[spec[0]] = DB.marks[spec[0]] || JSON.parse(JSON.stringify(marksFor(spec[0])));
+      DB.marks[spec[0]][subId] = DB.marks[spec[0]][subId] || { term1: 0, term2: 0, target: 0 };
+      DB.marks[spec[0]][subId][spec[1]] = val;
+      persist();
+    }
   });
   window.addEventListener("hashchange", function () { document.body.classList.remove("drawer-open"); });
 
