@@ -2337,7 +2337,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
