@@ -897,6 +897,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     return Number(p[2]) + " " + months[Number(p[1]) - 1] + " " + p[0];
   }
+  function isPupilRole() { return session && (session.role === "student" || session.role === "parent"); }
   function canSee(mod) {
     if (!session) return false;
     if (mod.adminOnly && session.role !== "admin") return false;
@@ -952,7 +953,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         if (m.group !== g.id) return false;
         if (m.adminOnly && session.role !== "admin") return false;
         if (session.role === "student" || session.role === "parent") {
-          return ["timetable", "messenger", "attendance", "markbook", "planner", "crowd"].indexOf(m.id) >= 0;
+          return ["timetable", "messenger", "attendance", "markbook", "planner", "crowd", "rubrics", "formal"].indexOf(m.id) >= 0;
         }
         return true;
       });
@@ -1601,16 +1602,19 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   }
   function formalScreen(id) {
     var classes = myClassList();
+    var pupil = isPupilRole();
     if (!ui.faClass || !classes.some(function (c) { return c.id === ui.faClass; })) ui.faClass = classes[0] ? classes[0].id : null;
     if (id) {
       var a = assessList().filter(function (x) { return x.id === id; })[0];
       if (!a) return '<div class="page"><p class="empty">' + L("Assessment not found.", "التقييم مش موجود.") + "</p></div>";
-      var cls = classById(a.classId), kids = studentsIn(cls ? cls.formGroup : null), mk = assessMarksFor(a.id), st = assessStats(a);
+      var cls = classById(a.classId), kids = pupil ? [studentById(session.personId)] : studentsIn(cls ? cls.formGroup : null), mk = assessMarksFor(a.id), st = assessStats(a);
       var rows = kids.map(function (k) {
+        if (!k) return "";
         var v = mk[k.id];
         return '<div class="row plain"><span class="avatar sm">' + initials(k) + "</span>" +
           '<span class="row-main"><strong>' + esc(personName(k)) + "</strong></span>" +
-          '<input class="fa-mark" type="number" min="0" max="' + (Number(a.outOf) || 100) + '" value="' + (v === undefined ? "" : v) + '" data-fa-mark="' + a.id + ':' + k.id + '"></div>';
+          (pupil ? '<span class="chip chip-quiet">' + (v === undefined ? L("not marked", "مش مسجل") : esc(v + " / " + (Number(a.outOf) || 100))) + "</span>"
+                 : '<input class="fa-mark" type="number" min="0" max="' + (Number(a.outOf) || 100) + '" value="' + (v === undefined ? "" : v) + '" data-fa-mark="' + a.id + ':' + k.id + '">') + "</div>";
       }).join("");
       return '<div class="page"><a class="back" href="#/formal">' + icon("chevron", "back-ic") + L("Formal assessment", "الامتحانات") + "</a>" +
         '<section class="card"><h2>' + esc(a.name) + '</h2><p class="muted small">' + esc(nm(subjectById((cls || {}).subject) || { en: "", ar: "" })) + " · " +
@@ -1619,7 +1623,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         '<div class="summary"><div class="card"><div class="k">' + L("Entered", "مسجل") + '</div><div class="v">' + st.n + "/" + kids.length + '</div></div>' +
         '<div class="card"><div class="k">' + L("Average", "المتوسط") + '</div><div class="v">' + (st.avg === null ? "-" : st.avg + "%") + '</div></div>' +
         '<div class="card"><div class="k">' + L("Top", "الأعلى") + '</div><div class="v">' + (st.top ? st.top.mark : "-") + ' <small>' + esc(st.top ? st.top.name : "") + "</small></div></div></div>" +
-        '<div class="tools"><button class="btn ghost sm" data-fa-del="' + a.id + '">' + L("Delete assessment", "حذف التقييم") + "</button></div></section>" +
+        (pupil ? "" : '<div class="tools"><button class="btn ghost sm" data-fa-del="' + a.id + '">' + L("Delete assessment", "حذف التقييم") + "</button></div>") + "</section>" +
         '<h3 class="sub-label">' + L("Marks", "الدرجات") + "</h3>" +
         '<div class="list">' + (rows || '<p class="muted small">' + L("No students.", "مفيش طلبة.") + "</p>") + "</div></div>";
     }
@@ -1642,9 +1646,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<label>' + L("Type", "النوع") + '<select class="select" data-fa="type"><option value="internal">' + L("Internal", "داخلي") + '</option><option value="external">' + L("External", "خارجي") + "</option></select></label>" +
       '<label>' + L("Out of", "من") + '<input data-fa="outOf" type="number" min="1" max="1000" value="100"></label>' +
       '</div><p class="form-err" id="faErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Create", "إنشاء") + "</button></div></form></section>";
-    return '<div class="page"><div class="tools">' + clsSel + "</div>" +
+    return '<div class="page">' + (pupil ? "" : '<div class="tools">' + clsSel + "</div>") +
       (rowsL ? '<div class="dept-grid">' + rowsL + "</div>" : '<p class="foot-note">' + L("No assessments for this class yet.", "مفيش تقييمات للفصل ده لسه.") + "</p>") +
-      form + "</div>";
+      (pupil ? "" : form) + "</div>";
   }
   function saveAssess(form) {
     var v = function (k) { var el = form.querySelector("[data-fa=" + k + "]"); return el ? el.value : ""; };
@@ -1688,26 +1692,29 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       var crit = rubCriteria(r);
       var classes = myClassList();
       if (!ui.rubClass || !classes.some(function (c) { return c.id === ui.rubClass; })) ui.rubClass = classes[0] ? classes[0].id : null;
-      var cls = classById(ui.rubClass), kids = studentsIn(cls ? cls.formGroup : null), sc = rubScoresFor(r.id);
+      var pupil2 = isPupilRole();
+      var cls = classById(ui.rubClass), kids = pupil2 ? [studentById(session.personId)] : studentsIn(cls ? cls.formGroup : null), sc = rubScoresFor(r.id);
       var clsSel = '<select class="select wide" data-rub-class>' + classes.map(function (c) {
         return '<option value="' + c.id + '"' + (c.id === ui.rubClass ? " selected" : "") + ">" + esc(nm(subjectById(c.subject) || { en: c.subject, ar: c.subject })) + " · " + esc(nm(fgById(c.formGroup) || { en: "", ar: "" })) + "</option>";
       }).join("") + "</select>";
       var rows = kids.map(function (k) {
+        if (!k) return "";
         var own = sc[k.id] || {};
         var btns = crit.map(function (c, ci) {
           var lvl = own[ci] || 0;
           return '<div class="rub-line"><span class="rub-crit">' + esc(c.name) + "</span>" +
             '<span class="rub-btns">' + RUB_LEVELS.map(function (lv) {
               var n = Number(lv);
-              return '<button class="rub-btn' + (lvl === n ? " is-on" : "") + '" data-rub="' + r.id + ":" + k.id + ":" + ci + ":" + n + '">' + lv + "</button>";
+              return pupil2 ? '<span class="rub-btn' + (lvl === n ? " is-on" : "") + '">' + lv + "</span>"
+                : '<button class="rub-btn' + (lvl === n ? " is-on" : "") + '" data-rub="' + r.id + ":" + k.id + ":" + ci + ":" + n + '">' + lv + "</button>";
             }).join("") + "</span></div>";
         }).join("");
         return '<div class="row plain rub-row"><div class="rub-head"><span class="avatar sm">' + initials(k) + "</span><strong>" + esc(personName(k)) + "</strong></div>" + btns + "</div>";
       }).join("");
       return '<div class="page"><a class="back" href="#/rubrics">' + icon("chevron", "back-ic") + L("Rubrics", "معايير التقييم") + "</a>" +
         '<section class="card"><h2>' + esc(r.name) + '</h2><p class="muted small">' + esc(nm(subjectById(r.subject) || { en: r.subject || "-", ar: r.subject || "-" })) + " · " + crit.length + " " + L("criteria", "معيار") + "</p>" +
-        '<div class="tools"><button class="btn ghost sm" data-rub-del="' + r.id + '">' + L("Delete rubric", "حذف الروبريك") + "</button></div></section>" +
-        '<div class="tools">' + clsSel + "</div>" +
+        (pupil2 ? "" : '<div class="tools"><button class="btn ghost sm" data-rub-del="' + r.id + '">' + L("Delete rubric", "حذف الروبريك") + "</button></div>") + "</section>" +
+        (pupil2 ? "" : '<div class="tools">' + clsSel + "</div>") +
         '<p class="foot-note">' + L("Tap 1-4 for each criterion. 1 is beginning, 4 is excellent.", "اضغط 1-4 لكل معيار. 1 مبتدئ و4 ممتاز.") + "</p>" +
         '<div class="list">' + (rows || '<p class="muted small">' + L("No students.", "مفيش طلبة.") + "</p>") + "</div></div>";
     }
@@ -1717,7 +1724,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         '<span class="muted small">' + esc(nm(subjectById(r.subject) || { en: r.subject || "", ar: r.subject || "" })) + "</span></div>" +
         '<div class="dept-stats"><span><b>' + c + "</b> " + L("criteria", "معيار") + "</span></div></a>";
     }).join("");
-    var form = '<section class="card"><h3 class="sub-label">' + L("New rubric", "روبريك جديد") + "</h3>" +
+    var form = isPupilRole() ? "" : '<section class="card"><h3 class="sub-label">' + L("New rubric", "روبريك جديد") + "</h3>" +
       '<form class="user-form" data-form="rubric"><div class="uf-grid">' +
       '<label>' + L("Name", "الاسم") + '<input data-rub-f="name" placeholder="' + esc(L("Writing rubric", "روبريك الكتابة")) + '"></label>' +
       '<label>' + L("Subject", "المادة") + '<select class="select" data-rub-f="subject">' + D.subjects.map(function (x) {
