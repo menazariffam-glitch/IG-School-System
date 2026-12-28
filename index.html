@@ -279,6 +279,19 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
 .plan-card .link-btn{justify-self:start;font-size:13px}
 
+/* ---------- users & accounts + google sign-in ---------- */
+.or-sep{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:#8b9a96;font-size:12px}
+.or-sep::before,.or-sep::after{content:"";flex:1;height:1px;background:#e3e9e7}
+.gsi-host{display:flex;justify-content:center;min-height:40px}
+.uf-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.uf-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#6b7c78;font-weight:600}
+.uf-grid input,.uf-grid select{font-size:15px;padding:10px 12px;border:1px solid #dbe4e2;border-radius:10px;background:#fff;color:#10231f}
+.uf-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.user-row{align-items:flex-start}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:#10231f;color:#fff;
+  padding:12px 16px;border-radius:12px;font-size:14px;max-width:88vw;z-index:99;box-shadow:0 8px 24px rgba(16,35,31,.25)}
+@media(max-width:520px){.uf-grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -533,6 +546,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   var LOCK = null;        // {reason, school}
   var OWNER = null;       // owner session {token, schools[]}          // set to the Apps Script /exec URL when live
   var LIVE = false;
+  var GOOGLE_CLIENT_ID = "282438866445-r5ib3171rh8d2jnsh9p1vp3vt0i6vkn4.apps.googleusercontent.com";
 
   /* ---------- language ---------- */
   var LANG_KEY = "alnoor.lang";
@@ -741,6 +755,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   ];
 
   var ICONS = {
+    plus: "M12 5v14M5 12h14",
     download: "M12 3v12M7 11l5 5 5-5M5 21h14",
     book: "M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5V5.5zM20 18v3H6.5",
     building: "M4 21V6l7-3v18M11 21h9V9h-9M7 8v0M7 12v0M7 16v0M15 12v0M15 16v0",
@@ -956,6 +971,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<p class="form-err" id="loginErr"></p>' +
       '<button class="btn primary full" type="submit">' + t("signIn") + "</button>" +
       "</form>" +
+      '<div class="or-sep"><span>' + L("or", "أو") + "</span></div>" +
+      '<div class="gsi-host" id="gsiHost"></div>' +
+      '<p class="form-err" id="gsiErr"></p>' +
       '<div class="demo-block"><div class="muted small">' + t("demoAccounts") + "</div>" +
       '<div class="demo-row">' +
       '<button class="btn ghost sm" data-demo="admin">' + t("admin") + "</button>" +
@@ -1337,21 +1355,149 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<div class="list">' + rows + "</div></div>";
   }
 
-  /* ---------- users ---------- */
+  /* ---------- users & accounts ---------- */
+  function ini(name) { var p = String(name || "?").trim().split(/\s+/); return ((p[0] || "?")[0] + ((p[1] || "")[0] || "")).toUpperCase(); }
+  function accName(a) { return nm(a.name); }
+  function linkedName(a) {
+    if (!a.personId) return "-";
+    if (a.role === "student" || a.role === "parent") { var st = studentById(a.personId); return st ? personName(st) : a.personId; }
+    var sf = staffById(a.personId); return sf ? personName(sf) : a.personId;
+  }
+  function roleChip(r) {
+    return '<span class="chip ' + (r === "admin" ? "chip-brand" : "chip-quiet") + '">' + t(r) + "</span>";
+  }
+  function statusChip(a) {
+    var on = (a.status || "active") === "active";
+    return '<span class="chip ' + (on ? "chip-ok" : "chip-bad") + '">' + L(on ? "Active" : "Stopped", on ? "شغال" : "موقوف") + "</span>";
+  }
+  function userFields(u) {
+    var roles = ["admin", "teacher", "student", "parent"];
+    var people = (u.role === "student" || u.role === "parent")
+      ? D.students.map(function (x) { return { id: x.id, label: personName(x) + " · " + nm(fgById(x.formGroup) || { en: "", ar: "" }) }; })
+      : D.staff.map(function (x) { return { id: x.id, label: personName(x) + " · " + nm(x.job) }; });
+    return '<div class="uf-grid">' +
+      '<label>' + L("Name (English)", "الاسم (إنجليزي)") + '<input data-userfield="nameEn" value="' + esc(u.nameEn || "") + '"></label>' +
+      '<label>' + L("Name (Arabic)", "الاسم (عربي)") + '<input data-userfield="nameAr" value="' + esc(u.nameAr || "") + '"></label>' +
+      '<label>' + L("Username", "اسم المستخدم") + '<input data-userfield="username" autocapitalize="none" spellcheck="false" value="' + esc(u.username || "") + '"></label>' +
+      '<label>' + L("Google email", "إيميل جوجل") + '<input data-userfield="email" type="email" autocapitalize="none" spellcheck="false" value="' + esc(u.email || "") + '"></label>' +
+      '<label>' + L("Role", "الدور") + '<select class="select" data-userfield="role">' + roles.map(function (r) {
+        return '<option value="' + r + '"' + (u.role === r ? " selected" : "") + ">" + t(r) + "</option>";
+      }).join("") + "</select></label>" +
+      '<label>' + L("Linked to", "مربوط بـ") + '<select class="select" data-userfield="personId"><option value="">-</option>' + people.map(function (x) {
+        return '<option value="' + x.id + '"' + (u.personId === x.id ? " selected" : "") + ">" + esc(x.label) + "</option>";
+      }).join("") + "</select></label>" +
+      '<label>' + (u.id ? L("New password (leave empty to keep)", "باسورد جديد (سيبه فاضي لو مش عايز تغييره)") : L("Temporary password", "باسورد مؤقت")) +
+      '<input data-userfield="password" type="text" autocomplete="new-password" spellcheck="false" placeholder="' + esc(L("at least 6 characters", "6 حروف على الأقل")) + '"></label>' +
+      "</div>";
+  }
   function usersScreen() {
+    var head = '<div class="tools"><button class="btn primary" data-action="user-new">' + icon("plus") + " " + L("New account", "حساب جديد") + "</button></div>";
+    if (ui.userEdit) {
+      var u = ui.userEdit;
+      return '<div class="page"><a class="back" href="#/users">' + icon("chevron", "back-ic") + L("Users & accounts", "المستخدمين والحسابات") + "</a>" +
+        '<section class="card"><h3 class="sub-label">' + (u.id ? L("Edit account", "تعديل حساب") : L("New account", "حساب جديد")) + "</h3>" +
+        '<form class="user-form" data-form="user">' + userFields(u) +
+        '<p class="form-err" id="userErr"></p>' +
+        '<div class="tools"><button class="btn primary" type="submit">' + L("Save", "حفظ") + "</button>" +
+        '<button class="btn ghost" type="button" data-action="user-cancel">' + L("Cancel", "إلغاء") + "</button></div>" +
+        "</form></section></div>";
+    }
+    if (ui.userPw) {
+      var pw = ui.userPw;
+      return '<div class="page"><a class="back" href="#/users">' + icon("chevron", "back-ic") + L("Users & accounts", "المستخدمين والحسابات") + "</a>" +
+        '<section class="card"><h3 class="sub-label">' + L("Reset password", "ريسِت باسورد") + "</h3>" +
+        '<p class="muted small">' + esc(pw.name) + "</p>" +
+        '<form class="user-form" data-form="userpw">' +
+        '<label>' + L("New password", "باسورد جديد") + '<input data-userfield="password" type="text" autocomplete="new-password" spellcheck="false"></label>' +
+        '<p class="form-err" id="userPwErr"></p>' +
+        '<div class="tools"><button class="btn primary" type="submit">' + L("Set password", "تعيين الباسورد") + "</button>" +
+        '<button class="btn ghost" type="button" data-action="user-cancel">' + L("Cancel", "إلغاء") + "</button></div>" +
+        "</form></section></div>";
+    }
     var rows = D.accounts.map(function (a) {
-      var link = a.role === "student" ? t("students") : a.role === "parent" ? t("parent") : t("staff");
-      return '<div class="row plain">' +
-        '<span class="avatar">' + a.name.en.split(" ").map(function (w) { return w.charAt(0); }).join("").slice(0, 2) + "</span>" +
-        '<span class="row-main"><strong>' + nm(a.name) + "</strong>" +
-        '<span class="muted small">@' + a.username + " · " + link + "</span>" +
-        '<span class="muted small">' + t("lastLogin") + ": " + a.lastLogin + "</span></span>" +
-        '<span class="chip ' + (a.role === "admin" ? "chip-brand" : "chip-quiet") + '">' + t(a.role) + "</span></div>";
+      var on = (a.status || "active") === "active";
+      return '<div class="row plain user-row">' +
+        '<span class="avatar">' + ini(accName(a)) + "</span>" +
+        '<span class="row-main"><strong>' + esc(accName(a)) + "</strong>" +
+        '<span class="muted small">@' + esc(a.username) + (a.email ? " · " + esc(a.email) : " · " + L("no email", "مفيش إيميل")) + "</span>" +
+        '<span class="muted small">' + L("Linked to", "مربوط بـ") + ": " + esc(linkedName(a)) + " · " + L("last login", "آخر دخول") + ": " + esc(a.lastLogin || "-") + "</span>" +
+        '<span class="uf-actions">' + roleChip(a.role) + statusChip(a) +
+        '<button class="btn ghost sm" data-action="user-edit" data-id="' + a.id + '">' + L("Edit", "تعديل") + "</button>" +
+        '<button class="btn ghost sm" data-action="user-pw" data-id="' + a.id + '">' + L("Password", "باسورد") + "</button>" +
+        '<button class="btn ghost sm" data-action="user-toggle" data-id="' + a.id + '">' + L(on ? "Stop" : "Activate", on ? "وقف" : "تفعيل") + "</button>" +
+        "</span></span></div>";
     }).join("");
-    return '<div class="page">' +
-      '<p class="foot-note">' + L("Accounts and roles for the whole school. Adding and editing users opens here once the server is live.",
-        "حسابات وصلاحيات المدرسة كلها. الإضافة والتعديل هيتفتحوا هنا لما السيرفر يشتغل.") + "</p>" +
+    return '<div class="page">' + head +
+      '<p class="foot-note">' + L("Admins only. Every account signs in with its username and password, or with its Google email once it is set.",
+        "للإدارة بس. كل حساب بيدخل باسم المستخدم والباسورد، أو بإيميل جوجل لو متسجل.") + "</p>" +
       '<div class="list">' + rows + "</div></div>";
+  }
+  function refreshAccounts(cb) {
+    apiGet().then(function (snap) {
+      D.accounts = (snap.users || []).map(function (u) {
+        return { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr },
+          email: u.email || "", status: u.status || "active", lastLogin: u.lastLogin };
+      });
+      if (cb) cb();
+      render();
+    }).catch(function () { render(); });
+  }
+  function newSalt() {
+    var b = new Uint8Array(16);
+    (window.crypto || {}).getRandomValues ? crypto.getRandomValues(b) : b.forEach(function (x, i) { b[i] = Math.floor(Math.random() * 256); });
+    return Array.prototype.map.call(b, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+  }
+  function saveUser(form) {
+    var f = {};
+    Array.prototype.forEach.call(form.querySelectorAll("[data-userfield]"), function (el) { f[el.getAttribute("data-userfield")] = el.value; });
+    var u = ui.userEdit || {};
+    var err = document.getElementById("userErr");
+    function fail(m) { if (err) err.textContent = m; }
+    if (!f.nameEn.trim()) return fail(L("Name is required.", "الاسم مطلوب."));
+    if (!/^[a-z0-9._-]{3,24}$/i.test(f.username.trim())) return fail(L("Username: 3-24 letters, numbers, dot, dash or underscore.", "اسم المستخدم: 3-24 حرف أو رقم أو . أو - أو _."));
+    if (f.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) return fail(L("That email does not look right.", "الإيميل شكله غلط."));
+    if (!u.id && f.password.length < 6) return fail(L("Temporary password must be at least 6 characters.", "الباسورد المؤقت 6 حروف على الأقل."));
+    if (f.password && f.password.length < 6) return fail(L("Password must be at least 6 characters.", "الباسورد 6 حروف على الأقل."));
+    var payload = { action: "userSave", id: u.id || "", username: f.username.trim().toLowerCase(), nameEn: f.nameEn.trim(),
+      nameAr: (f.nameAr || "").trim() || f.nameEn.trim(), email: f.email.trim().toLowerCase(), role: f.role, personId: f.personId || "" };
+    var work = f.password ? (function () {
+      var salt = newSalt();
+      return pbkdf2Hex(f.password, salt, 100000).then(function (ver) {
+        payload.salt = salt; payload.iters = 100000; payload.verifier = ver; return payload;
+      });
+    })() : Promise.resolve(payload);
+    if (err) err.textContent = L("Saving...", "بيتحفظ...");
+    work.then(function (pl) { return apiPost(pl); }).then(function (res) {
+      if (res && res.ok) {
+        var msg = f.password ? L("Saved. Temporary password: ", "اتحفظ. الباسورد المؤقت: ") + f.password : L("Saved.", "اتحفظ.");
+        ui.userEdit = null;
+        refreshAccounts(function () { toast(msg); });
+      } else {
+        var er = (res && res.error) || "";
+        fail(er === "username taken" ? L("That username is already used.", "اسم المستخدم ده مستعمل.")
+          : er === "email taken" ? L("That email is already on another account.", "الإيميل ده متسجل على حساب تاني.")
+          : er === "forbidden" ? L("Only an admin can do this.", "الإدارة بس اللي تعمل ده.")
+          : L("Could not save. Check the fields.", "مش قادر يحفظ. راجع البيانات."));
+      }
+    }).catch(function () { fail(L("Could not save.", "مش قادر يحفظ.")); });
+  }
+  function saveUserPw(form) {
+    var v = (form.querySelector("[data-userfield=password]") || {}).value || "";
+    var err = document.getElementById("userPwErr");
+    if (v.length < 6) { if (err) err.textContent = L("Password must be at least 6 characters.", "الباسورد 6 حروف على الأقل."); return; }
+    var salt = newSalt();
+    pbkdf2Hex(v, salt, 100000).then(function (ver) {
+      return apiPost({ action: "userPassword", id: ui.userPw.id, salt: salt, iters: 100000, verifier: ver });
+    }).then(function (res) {
+      if (res && res.ok) { ui.userPw = null; refreshAccounts(function () { toast(L("Password set: ", "الباسورد اتظبط: ") + v); }); }
+      else if (err) err.textContent = L("Could not set the password.", "مش قادر يظبط الباسورد.");
+    }).catch(function () { if (err) err.textContent = L("Could not set the password.", "مش قادر يظبط الباسورد."); });
+  }
+  function toast(msg) {
+    var d = document.createElement("div");
+    d.className = "toast"; d.textContent = msg;
+    document.body.appendChild(d);
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 5000);
   }
 
   /* ---------- settings ---------- */
@@ -1442,6 +1588,61 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         return Array.prototype.map.call(new Uint8Array(bits), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
       });
   }
+
+  /* ---------- Google sign-in ---------- */
+  function loadGsi() {
+    if (window.google && window.google.accounts) return Promise.resolve(true);
+    return new Promise(function (resolve) {
+      var ex = document.getElementById("gsiScript");
+      if (ex) { ex.addEventListener("load", function () { resolve(true); }); return; }
+      var sc = document.createElement("script");
+      sc.id = "gsiScript"; sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; sc.defer = true;
+      sc.onload = function () { resolve(true); };
+      sc.onerror = function () { resolve(false); };
+      document.head.appendChild(sc);
+    });
+  }
+  function googleDone(res) {
+    var host = document.getElementById("gsiErr");
+    if (res && res.ok && res.result) {
+      var u = res.result;
+      if (u.token) { TOKEN = u.token; writeStore("igs.token", TOKEN); }
+      session = { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr } };
+      signIn(session);
+      return;
+    }
+    var er = (res && res.error) || "";
+    var msg = er === "email not registered" ? L("This Google email is not registered in the school. Ask an admin to add it.", "الإيميل ده مش متسجل في المدرسة. اطلب من الإدارة تضيفه.")
+      : er === "account not active" ? L("This account is stopped.", "الحساب ده موقوف.")
+      : er === "email not verified" ? L("This Google email is not verified.", "الإيميل مش متأكد عند جوجل.")
+      : er === "activation" ? L("The school code is not valid.", "كود المدرسة غلط.")
+      : L("Google sign-in failed. Try again or use your password.", "الدخول بجوجل فشل. جرب تاني أو ادخل بالباسورد.");
+    if (host) host.textContent = msg;
+  }
+  function mountGoogle() {
+    var host = document.getElementById("gsiHost");
+    if (!host || !API_URL) return;
+    loadGsi().then(function (ok) {
+      if (!ok || !window.google || !window.google.accounts) {
+        var e0 = document.getElementById("gsiErr");
+        if (e0) e0.textContent = L("Google sign-in could not load.", "الدخول بجوجل مش قادر يتحمل.");
+        return;
+      }
+      google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: function (cred) {
+          if (!cred || !cred.credential) return;
+          apiPost({ action: "googleLogin", idToken: cred.credential, code: SCHOOL_CODE }).then(googleDone);
+        },
+        auto_select: false, cancel_on_tap_outside: true, ux_mode: "popup"
+      });
+      google.accounts.id.renderButton(host, {
+        type: "standard", theme: "outline", size: "large", text: "signin_with",
+        shape: "pill", logo_alignment: "left", width: 320, locale: lang === "ar" ? "ar" : "en"
+      });
+    });
+  }
+
   function liveLogin(username, password) {
     return apiPost({ action: "salt", username: username }).then(function (r) {
       var info = (r && r.ok && r.result) || {};
@@ -1526,7 +1727,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.plans = (snap.plans || []).map(function (p) { return { id: p.id, classId: p.classId, date: d2(p.date), title: p.title, notes: p.notes, homework: p.homework, by: p.by }; });
     out.messages = (snap.messages || []).map(function (m) { return { id: m.id, audience: m.audience, text: m.text, by: m.by, when: d2(m.when) }; });
     out.accounts = (snap.users || []).map(function (u) {
-      return { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr }, status: u.status, lastLogin: u.lastLogin };
+      return { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr }, email: u.email || '', status: u.status || 'active', lastLogin: u.lastLogin };
     });
     return out;
   }
@@ -1875,6 +2076,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (!session) {
       app.innerHTML = loginScreen();
       document.body.classList.remove("drawer-open");
+      mountGoogle();
       return;
     }
     var inner;
@@ -1911,6 +2113,28 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (el.hasAttribute("data-rpt")) { ui.rptType = el.getAttribute("data-rpt"); render(); return; }
     if (a === "rpt-pdf") { printReport(); return; }
     if (a === "rpt-xls") { exportExcel(); return; }
+    if (a === "user-new") { ui.userPw = null; ui.userEdit = { id: "", role: "teacher", nameEn: "", nameAr: "", username: "", email: "", personId: "" }; render(); return; }
+    if (a === "user-cancel") { ui.userEdit = null; ui.userPw = null; render(); return; }
+    if (a === "user-edit") {
+      var ue = D.accounts.filter(function (x) { return x.id === el.getAttribute("data-id"); })[0];
+      if (ue) { ui.userPw = null; ui.userEdit = { id: ue.id, role: ue.role, nameEn: ue.name.en, nameAr: ue.name.ar, username: ue.username, email: ue.email || "", personId: ue.personId || "" }; render(); }
+      return;
+    }
+    if (a === "user-pw") {
+      var up = D.accounts.filter(function (x) { return x.id === el.getAttribute("data-id"); })[0];
+      if (up) { ui.userEdit = null; ui.userPw = { id: up.id, name: nm(up.name) }; render(); }
+      return;
+    }
+    if (a === "user-toggle") {
+      var ut = D.accounts.filter(function (x) { return x.id === el.getAttribute("data-id"); })[0];
+      if (!ut) return;
+      var next = (ut.status || "active") === "active" ? "disabled" : "active";
+      if (next === "disabled" && session && session.id === ut.id) { toast(L("You cannot stop your own account.", "مش تقدر توقف حسابك انت.")); return; }
+      apiPost({ action: "userStatus", id: ut.id, status: next }).then(function (res) {
+        if (res && res.ok) refreshAccounts(function () { toast(next === "active" ? L("Account activated.", "الحساب اتفعّل.") : L("Account stopped.", "الحساب اتوقف.")); });
+      });
+      return;
+    }
     if (a === "change-code") { SCHOOL_CODE = ""; LOCK = null; try { localStorage.removeItem("igs.code"); } catch (e) {} render(); return; }
     if (el.hasAttribute("data-owner")) {
       var act = el.getAttribute("data-owner"), oid = el.getAttribute("data-id");
@@ -2028,6 +2252,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       });
       return;
     }
+    var uf = e.target.closest('[data-form="user"]');
+    if (uf) { e.preventDefault(); saveUser(uf); return; }
+    var pf = e.target.closest('[data-form="userpw"]');
+    if (pf) { e.preventDefault(); saveUserPw(pf); return; }
     var f = e.target.closest('[data-form="login"]');
     if (!f) return;
     e.preventDefault();
