@@ -303,6 +303,30 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 .dept-stats{display:flex;gap:14px;font-size:12px;color:#6b7c78}
 .dept-stats b{color:#0f766e;font-size:14px}
 
+/* ---------- tracking ---------- */
+.trk-row{display:grid;grid-template-columns:1fr;gap:6px;padding:10px 0;border-bottom:1px solid #eef2f1}
+.trk-row:last-child{border-bottom:0}
+.trk-name{font-weight:600;font-size:14px}
+.trk-bars{display:flex;flex-direction:column;gap:4px}
+.trk-bar{display:block;height:8px;background:#eef2f1;border-radius:99px;overflow:hidden}
+.trk-bar i{display:block;height:100%;border-radius:99px}
+.trk-bar.t1 i{background:#a7c6c0}
+.trk-bar.t2 i{background:#0f766e}
+.trk-nums{font-size:12px;color:#6b7c78;display:flex;gap:6px;align-items:center}
+.trk-d{font-weight:700;font-size:12px}
+.trk-d.up{color:#0f766e}
+.trk-d.down{color:#b42318}
+.trk-d.flat{color:#8b9a96}
+.trk-legend{display:flex;gap:14px;font-size:12px;color:#6b7c78;margin-bottom:6px}
+.trk-legend .lg{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.trk-legend .lg.t1{background:#a7c6c0}
+.trk-legend .lg.t2{background:#0f766e}
+.trk-days{display:flex;gap:6px;flex-wrap:wrap}
+.trk-day{width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.trk-day.p{background:#e6f4f1;color:#0f766e}
+.trk-day.l{background:#fdf1dc;color:#a15c00}
+.trk-day.a{background:#fdecea;color:#b42318}
+
 </style>
 </head>
 <body>
@@ -727,7 +751,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     { id: "rubrics", group: "assess", en: "Rubrics", ar: "معايير التقييم", icon: "list",
       descEn: "Clickable rubrics and progress tracking over time.",
       descAr: "معايير تقييم تفاعلية ومتابعة التقدم." },
-    { id: "tracking", group: "assess", en: "Tracking", ar: "المتابعة", icon: "trend",
+    { id: "tracking", group: "assess", en: "Tracking", ar: "المتابعة", icon: "trend", built: true,
       descEn: "Graphs of progress by student, class or cohort.",
       descAr: "رسوم بيانية للتقدم حسب الطالب أو الفصل أو الدفعة." },
     { id: "formal", group: "assess", en: "Formal assessment", ar: "الامتحانات", icon: "file",
@@ -1447,6 +1471,100 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }
     return '<div class="page"><div class="count muted small">' + list.length + " " + L("departments", "قسم") + "</div>" +
       '<div class="dept-grid">' + list.map(deptCard).join("") + "</div></div>";
+  }
+
+  /* ---------- tracking ---------- */
+  function trkBar(v, cls) {
+    var w = Math.max(0, Math.min(100, Number(v) || 0));
+    return '<span class="trk-bar ' + (cls || "") + '"><i style="width:' + w + '%"></i></span>';
+  }
+  function trkDelta(a, b) {
+    var d = Math.round(((Number(b) || 0) - (Number(a) || 0)) * 10) / 10;
+    var cls = d > 0 ? "up" : d < 0 ? "down" : "flat";
+    return '<span class="trk-d ' + cls + '">' + (d > 0 ? "+" : "") + d + "</span>";
+  }
+  function trackingScreen() {
+    var fgs = myFormGroups();
+    if (!ui.trackFg || !fgs.some(function (f) { return f.id === ui.trackFg; })) ui.trackFg = fgs[0] ? fgs[0].id : (D.formGroups[0] || {}).id;
+    var kids = studentsIn(ui.trackFg);
+    if (!ui.trackStudent || !kids.some(function (k) { return k.id === ui.trackStudent; })) ui.trackStudent = kids[0] ? kids[0].id : null;
+    if (!ui.trackMode) ui.trackMode = "student";
+
+    var modeBtns = [["student", L("Student", "طالب")], ["class", L("Class", "فصل")]].map(function (m) {
+      return '<button class="btn ' + (ui.trackMode === m[0] ? "primary" : "ghost") + ' sm" data-track="' + m[0] + '">' + m[1] + "</button>";
+    }).join(" ");
+    var fgSel = '<select class="select wide" data-track-fg>' + fgs.map(function (f) {
+      return '<option value="' + f.id + '"' + (f.id === ui.trackFg ? " selected" : "") + ">" + esc(nm(f)) + "</option>";
+    }).join("") + "</select>";
+    var stSel = "";
+    if (ui.trackMode === "student") {
+      stSel = '<select class="select wide" data-track-student>' + kids.map(function (k) {
+        return '<option value="' + k.id + '"' + (k.id === ui.trackStudent ? " selected" : "") + ">" + esc(personName(k)) + "</option>";
+      }).join("") + "</select>";
+    }
+    var head = '<div class="page"><div class="tools">' + modeBtns + "</div>" +
+      '<div class="tools">' + fgSel + stSel + "</div>";
+
+    if (ui.trackMode === "class") {
+      var subs = D.subjects.map(function (sub) {
+        var t1 = 0, t2 = 0, n = 0;
+        kids.forEach(function (k) {
+          var m = (marksFor(k.id) || {})[sub.id];
+          if (m) { t1 += Number(m.term1); t2 += Number(m.term2); n++; }
+        });
+        if (!n) return null;
+        return { id: sub.id, name: nm(sub), t1: Math.round(t1 / n), t2: Math.round(t2 / n), n: n };
+      }).filter(Boolean);
+      var rows = subs.map(function (x) {
+        return "<tr><td>" + esc(x.name) + "</td><td>" + x.t1 + "</td><td>" + x.t2 + "</td><td>" + trkDelta(x.t1, x.t2) + "</td></tr>";
+      }).join("");
+      var movers = kids.map(function (k) {
+        var m = marksFor(k.id) || {};
+        var a1 = 0, a2 = 0, nn = 0;
+        D.subjects.forEach(function (sub) { if (m[sub.id]) { a1 += Number(m[sub.id].term1); a2 += Number(m[sub.id].term2); nn++; } });
+        return { name: personName(k), id: k.id, d: nn ? Math.round((a2 - a1) / nn) : 0 };
+      }).sort(function (x, y) { return y.d - x.d; });
+      var up = movers.slice(0, 3), down = movers.slice(-3).reverse();
+      var moverRow = function (m) {
+        return '<div class="row plain"><span class="row-main"><strong>' + esc(m.name) + "</strong></span>" + trkDelta(0, m.d) + "</div>";
+      };
+      return head +
+        '<section class="card"><h3 class="sub-label">' + L("Subject averages", "متوسطات المواد") + "</h3>" +
+        '<table class="marks"><thead><tr><th>' + L("Subject", "المادة") + "</th><th>" + L("Term 1", "الترم 1") + "</th><th>" + L("Term 2", "الترم 2") + "</th><th>" + L("Change", "الفرق") + "</th></tr></thead><tbody>" + rows + "</tbody></table></section>" +
+        '<h3 class="sub-label">' + L("Biggest gains", "أكتر تقدم") + "</h3><section class=\"card\">" + up.map(moverRow).join("") + "</section>" +
+        '<h3 class="sub-label">' + L("Needs attention", "محتاج متابعة") + '</h3><section class="card">' + down.map(moverRow).join("") + "</section></div>";
+    }
+
+    var st = studentById(ui.trackStudent);
+    if (!st) return head + '<p class="empty">' + L("No students in this class.", "مفيش طلبة في الفصل ده.") + "</p></div>";
+    var att = attendanceStats(st.id);
+    var mk = marksFor(st.id) || {};
+    var t1 = 0, t2 = 0, n = 0;
+    D.subjects.forEach(function (sub) { if (mk[sub.id]) { t1 += Number(mk[sub.id].term1); t2 += Number(mk[sub.id].term2); n++; } });
+    var avg1 = n ? Math.round(t1 / n) : 0, avg2 = n ? Math.round(t2 / n) : 0;
+    var cards = '<div class="summary">' +
+      '<div class="card"><div class="k">' + L("Average term 1", "متوسط الترم 1") + '</div><div class="v">' + avg1 + ' <small>/ 100</small></div></div>' +
+      '<div class="card"><div class="k">' + L("Average term 2", "متوسط الترم 2") + '</div><div class="v">' + avg2 + " " + trkDelta(avg1, avg2) + "</div></div>" +
+      '<div class="card"><div class="k">' + L("Attendance", "الحضور") + '</div><div class="v">' + att.rate + '% <small>' + att.present + "/" + (att.rows.length || 0) + " " + L("days", "يوم") + "</small></div></div>" +
+      "</div>";
+    var subRows = D.subjects.map(function (sub) {
+      var m = mk[sub.id];
+      if (!m) return "";
+      return '<div class="trk-row"><div class="trk-name">' + esc(nm(sub)) + "</div>" +
+        '<div class="trk-bars">' + trkBar(m.term1, "t1") + trkBar(m.term2, "t2") + "</div>" +
+        '<div class="trk-nums">' + m.term1 + " → " + m.term2 + " " + trkDelta(m.term1, m.term2) + "</div></div>";
+    }).join("");
+    var days = (att.rows || []).slice(-10).map(function (r) {
+      var cls = r.state === "P" ? "p" : r.state === "L" ? "l" : "a";
+      return '<span class="trk-day ' + cls + '" title="' + esc(r.date) + '">' + (r.state === "P" ? L("P", "ح") : r.state === "L" ? L("L", "م") : L("A", "غ")) + "</span>";
+    }).join("");
+    return head +
+      '<section class="card"><h2>' + esc(personName(st)) + '</h2><p class="muted small">' + esc(nm(fgById(st.formGroup) || { en: "", ar: "" })) + "</p>" + cards + "</section>" +
+      '<h3 class="sub-label">' + L("Term 1 vs term 2", "الترم 1 مقابل الترم 2") + "</h3>" +
+      '<section class="card"><div class="trk-legend"><span><i class="lg t1"></i>' + L("Term 1", "الترم 1") + '</span><span><i class="lg t2"></i>' + L("Term 2", "الترم 2") + "</span></div>" +
+      (subRows || '<p class="muted small">' + L("No marks yet.", "مفيش درجات.") + "</p>") + "</section>" +
+      '<h3 class="sub-label">' + L("Recent attendance", "آخر أيام الحضور") + "</h3>" +
+      '<section class="card"><div class="trk-days">' + (days || '<span class="muted small">' + L("No records.", "مفيش سجلات.") + "</span>") + "</div></section></div>";
   }
 
   /* ---------- users & accounts ---------- */
@@ -2197,6 +2315,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "timetable") inner = timetableScreen();
     else if (r.path === "staff") inner = staffScreen();
     else if (r.path === "departments") inner = departmentsScreen(r.id);
+    else if (r.path === "tracking") inner = trackingScreen();
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
     else if (r.path === "settings" || r.path === "schooladmin" || r.path === "system") inner = settingsScreen();
     else if (r.path === "attendance") inner = attendanceScreen();
@@ -2223,6 +2342,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (el.hasAttribute("data-rpt")) { ui.rptType = el.getAttribute("data-rpt"); render(); return; }
     if (a === "rpt-pdf") { printReport(); return; }
     if (a === "rpt-xls") { exportExcel(); return; }
+    if (el.hasAttribute("data-track")) { ui.trackMode = el.getAttribute("data-track"); render(); return; }
     if (a === "user-new") { ui.userPw = null; ui.userEdit = { id: "", role: "teacher", nameEn: "", nameAr: "", username: "", email: "", personId: "" }; render(); return; }
     if (a === "user-cancel") { ui.userEdit = null; ui.userPw = null; render(); return; }
     if (a === "user-edit") {
@@ -2913,6 +3033,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (t2.hasAttribute && t2.hasAttribute("data-rpt-month")) { ui.rptMonth = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-rpt-class")) { ui.rptClass = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-rpt-student")) { ui.rptStudent = t2.value; render(); return; }
+    if (t2.hasAttribute && t2.hasAttribute("data-track-fg")) { ui.trackFg = t2.value; ui.trackStudent = null; render(); return; }
+    if (t2.hasAttribute && t2.hasAttribute("data-track-student")) { ui.trackStudent = t2.value; render(); return; }
   });
 
   (function boot() {
