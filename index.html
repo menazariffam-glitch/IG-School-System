@@ -960,6 +960,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   };
   function routeFor(m) { return m.built ? "#/" + (ROUTE_FOR[m.id] || m.id) : "#/soon/" + m.id; }
   function moduleTitle(id) {
+    if (id === "receipt") return L("Receipt", "إيصال");
     var m = MODULES.filter(function (x) { return x.id === id; })[0];
     return m ? L(m.en, m.ar) : id;
   }
