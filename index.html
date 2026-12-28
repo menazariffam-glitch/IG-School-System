@@ -772,7 +772,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     { id: "formal", group: "assess", en: "Formal assessment", ar: "الامتحانات", icon: "file", built: true,
       descEn: "Internal and external assessments with value-added scores.",
       descAr: "امتحانات داخلية وخارجية مع حساب القيمة المضافة." },
-    { id: "crowd", group: "assess", en: "Crowd assessment", ar: "تقييم جماعي", icon: "users",
+    { id: "crowd", group: "assess", en: "Crowd assessment", ar: "تقييم جماعي", icon: "users", built: true,
       descEn: "Share work with a group for peer assessment.",
       descAr: "مشاركة الأعمال مع مجموعة للتقييم المتبادل." },
 
@@ -1751,6 +1751,161 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }).catch(function () { render(); });
   }
 
+  /* ---------- crowd assessment ---------- */
+  var CROWD_MAX = 5;
+  function crowdList() {
+    return (D.crowdActivities || []).slice().sort(function (a, b) {
+      var x = String(a.created || ""), y = String(b.created || "");
+      return x < y ? 1 : x > y ? -1 : 0;
+    });
+  }
+  function crowdRespFor(aid) {
+    return (D.crowdResponses || []).filter(function (r) { return String(r.activityId) === String(aid); });
+  }
+  function crowdRatesFor(aid) {
+    var out = {};
+    (D.crowdRatings || []).forEach(function (r) {
+      if (String(r.activityId) !== String(aid)) return;
+      var o = out[r.responseId] || (out[r.responseId] = { sum: 0, n: 0, mine: null });
+      o.sum += Number(r.rating) || 0; o.n++;
+      if (session && String(r.raterId) === String(session.personId)) o.mine = Number(r.rating);
+    });
+    return out;
+  }
+  function crowdIsAnon(a) { return String(a.anonymous) === "1" || a.anonymous === true || String(a.anonymous) === "TRUE"; }
+  function crowdStars(aid, rid, mine) {
+    var out = "";
+    for (var i = 1; i <= CROWD_MAX; i++) {
+      out += '<button class="rub-btn' + (Number(mine) === i ? " is-on" : "") + '" data-cr="' + aid + ":" + rid + ":" + i + '">' + i + "</button>";
+    }
+    return out;
+  }
+  function crowdCards(list) {
+    if (!list.length) return '<p class="foot-note">' + L("No activities yet.", "مفيش أنشطة لسه.") + "</p>";
+    return '<div class="dept-grid">' + list.map(function (a) {
+      var resp = crowdRespFor(a.id), cls = classById(a.classId), kids = studentsIn(cls ? cls.formGroup : null);
+      return '<a class="dept-card" href="#/crowd/' + a.id + '"><div class="dept-head"><strong>' + esc(a.title) + "</strong>" +
+        '<span class="muted small">' + esc(a.dueDate || "") + "</span></div>" +
+        '<div class="dept-chips"><span class="chip chip-quiet">' + esc(nm(fgById((cls || {}).formGroup) || { en: "-", ar: "-" })) + "</span>" +
+        (crowdIsAnon(a) ? '<span class="chip chip-quiet">' + L("Anonymous", "مجهول") + "</span>" : "") + "</div>" +
+        '<div class="dept-stats"><span><b>' + resp.length + "</b> " + L("of", "من") + " " + kids.length + " " + L("submitted", "سلّموا") + "</span></div></a>";
+    }).join("") + "</div>";
+  }
+  function crowdActivityScreen(id, isStaff, myKid) {
+    var a = crowdList().filter(function (x) { return x.id === id; })[0];
+    if (!a) return '<div class="page"><p class="empty">' + L("Activity not found.", "النشاط مش موجود.") + "</p></div>";
+    var cls = classById(a.classId), kids = studentsIn(cls ? cls.formGroup : null);
+    var resp = crowdRespFor(a.id), rates = crowdRatesFor(a.id), anon = crowdIsAnon(a);
+    var mine = myKid ? resp.filter(function (r) { return String(r.studentId) === String(myKid.id); })[0] : null;
+    var head = '<section class="card"><h2>' + esc(a.title) + "</h2>" +
+      '<p class="muted small">' + esc(nm(subjectById((cls || {}).subject) || { en: "", ar: "" })) + " · " +
+      esc(nm(fgById((cls || {}).formGroup) || { en: "", ar: "" })) +
+      (a.dueDate ? " · " + L("due", "آخر ميعاد") + " " + esc(a.dueDate) : "") +
+      " · " + (anon ? L("Anonymous peer review", "مراجعة مجهولة") : L("Named peer review", "مراجعة بالأسماء")) + "</p>" +
+      (a.instructions ? '<p class="body-text">' + esc(a.instructions) + "</p>" : "") +
+      (isStaff ? '<div class="tools"><button class="btn ghost sm" data-cr-del="' + a.id + '">' + L("Delete activity", "حذف النشاط") + "</button></div>" : "") + "</section>";
+    var body;
+    if (isStaff) {
+      var rows = resp.map(function (r) {
+        var st = studentById(r.studentId), rt = rates[r.id] || { sum: 0, n: 0 };
+        var avg = rt.n ? (rt.sum / rt.n).toFixed(1) : "-";
+        return '<div class="row plain rub-row"><div class="rub-head"><span class="avatar sm">' + (st ? initials(st) : "?") + "</span><strong>" +
+          esc(st ? personName(st) : r.studentId) + '</strong><span class="muted small">' +
+          (rt.n ? avg + " ★ · " + rt.n + " " + L("votes", "تصويت") : L("no votes yet", "مفيش تصويت لسه")) + "</span></div>" +
+          '<p class="body-text">' + esc(r.text) + "</p></div>";
+      }).join("");
+      body = '<h3 class="sub-label">' + L("Submissions", "التسليمات") + " " + resp.length + "/" + kids.length + "</h3>" +
+        (rows ? '<div class="list">' + rows + "</div>" : '<p class="foot-note">' + L("Nobody has submitted yet.", "محدش سلّم لسه.") + "</p>");
+    } else {
+      var form = "";
+      if (session.role === "student") {
+        form = '<section class="card"><h3 class="sub-label">' + (mine ? L("Your answer", "إجابتك") : L("Submit your answer", "سلّم إجابتك")) + "</h3>" +
+          '<form data-form="crowd-resp" data-crowd-a="' + a.id + '">' +
+          '<textarea data-cr-text rows="5" style="width:100%;font-size:15px;padding:10px;border:1px solid #dbe4e2;border-radius:10px">' + esc(mine ? mine.text : "") + "</textarea>" +
+          '<p class="form-err" id="crErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Save", "حفظ") + "</button></div></form></section>";
+      } else {
+        form = '<section class="card"><h3 class="sub-label">' + L("Answer", "الإجابة") + "</h3>" +
+          (mine ? '<p class="body-text">' + esc(mine.text) + "</p>" : '<p class="muted small">' + L("No answer submitted yet.", "لسه مفيش إجابة.") + "</p>") + "</section>";
+      }
+      var peers = resp.filter(function (r) { return !myKid || String(r.studentId) !== String(myKid.id); });
+      var peerHtml = peers.map(function (r) {
+        var st = studentById(r.studentId), rt = rates[r.id] || { sum: 0, n: 0, mine: null };
+        var avg = rt.n ? (rt.sum / rt.n).toFixed(1) : "-";
+        var label = anon ? L("Anonymous", "مجهول") : (st ? personName(st) : r.studentId);
+        return '<div class="row plain rub-row"><div class="rub-head"><span class="avatar sm">' + (anon ? "?" : (st ? initials(st) : "?")) + "</span><strong>" + esc(label) +
+          '</strong><span class="muted small">' + (rt.n ? avg + " ★ (" + rt.n + ")" : L("no votes yet", "مفيش تصويت لسه")) + "</span></div>" +
+          '<p class="body-text">' + esc(r.text) + "</p>" +
+          (session.role === "student" ? '<div class="rub-line"><span class="rub-crit">' + L("Rate", "قيّم") + '</span><span class="rub-btns">' + crowdStars(a.id, r.id, rt.mine) + "</span></div>" : "") + "</div>";
+      }).join("");
+      body = form + '<h3 class="sub-label">' + L("Peer answers", "إجابات الزملاء") + "</h3>" +
+        (peerHtml ? '<div class="list">' + peerHtml + "</div>" : '<p class="foot-note">' + L("No other answers yet.", "مفيش إجابات تانية لسه.") + "</p>");
+    }
+    return '<div class="page"><a class="back" href="#/crowd">' + icon("chevron", "back-ic") + L("Crowd assessment", "تقييم جماعي") + "</a>" + head + body + "</div>";
+  }
+  function crowdScreen(id) {
+    var isStaff = session.role === "admin" || session.role === "teacher";
+    var myKid = (session.role === "student" || session.role === "parent") ? studentById(session.personId) : null;
+    if (id) return crowdActivityScreen(id, isStaff, myKid);
+    if (!isStaff) {
+      var mineList = crowdList().filter(function (a) {
+        var cls = classById(a.classId);
+        return myKid && cls && String(cls.formGroup) === String(myKid.formGroup);
+      });
+      return '<div class="page">' + crowdCards(mineList) + "</div>";
+    }
+    var classes = myClassList();
+    if (!ui.crClass || !classes.some(function (c) { return c.id === ui.crClass; })) ui.crClass = classes[0] ? classes[0].id : null;
+    var list = crowdList().filter(function (a) { return a.classId === ui.crClass; });
+    var clsSel = '<select class="select wide" data-cr-class>' + classes.map(function (c) {
+      return '<option value="' + c.id + '"' + (c.id === ui.crClass ? " selected" : "") + ">" + esc(nm(subjectById(c.subject) || { en: c.subject, ar: c.subject })) + " · " + esc(nm(fgById(c.formGroup) || { en: "", ar: "" })) + "</option>";
+    }).join("") + "</select>";
+    var form = '<section class="card"><h3 class="sub-label">' + L("New activity", "نشاط جديد") + "</h3>" +
+      '<form class="user-form" data-form="crowd"><div class="uf-grid">' +
+      '<label>' + L("Title", "العنوان") + '<input data-cr-f="title" placeholder="' + esc(L("Peer review: essay draft", "مراجعة الزملاء: مسودة المقال")) + '"></label>' +
+      '<label>' + L("Due date", "آخر ميعاد") + '<input data-cr-f="dueDate" type="date" value="' + todayISO() + '"></label>' +
+      "</div>" +
+      '<label style="display:block;margin-top:8px">' + L("Instructions", "التعليمات") +
+      '<textarea data-cr-f="instructions" rows="3" style="width:100%;font-size:15px;padding:10px;border:1px solid #dbe4e2;border-radius:10px"></textarea></label>' +
+      '<label style="display:block;margin-top:8px"><input type="checkbox" data-cr-f="anonymous" checked> ' + L("Hide names from peers", "إخفاء الأسماء عن الزملاء") + "</label>" +
+      '<p class="form-err" id="crErr2"></p><div class="tools"><button class="btn primary" type="submit">' + L("Create", "إنشاء") + "</button></div></form></section>";
+    return '<div class="page"><div class="tools">' + clsSel + "</div>" +
+      (list.length ? crowdCards(list) : '<p class="foot-note">' + L("No activities for this class yet.", "مفيش أنشطة للفصل ده لسه.") + "</p>") + form + "</div>";
+  }
+  function saveCrowdActivity(form) {
+    var v = function (k) { var el = form.querySelector("[data-cr-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("crErr2");
+    var title = (v("title") || "").trim();
+    if (!title) { if (err) err.textContent = L("Title is required.", "العنوان مطلوب."); return; }
+    if (!ui.crClass) { if (err) err.textContent = L("Pick a class first.", "اختار فصل الأول."); return; }
+    if (err) err.textContent = L("Saving...", "بيتحفظ...");
+    var anon = form.querySelector("[data-cr-f=anonymous]");
+    apiPost({ action: "crowdSave", classId: ui.crClass, title: title, instructions: v("instructions"), dueDate: v("dueDate") || todayISO(), anonymous: (anon && anon.checked) ? "1" : "0" })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshCrowd(function () { toast(L("Activity created.", "النشاط اتعمل.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+  function saveCrowdResponse(form) {
+    var aid = form.getAttribute("data-crowd-a");
+    var ta = form.querySelector("[data-cr-text]");
+    var err = document.getElementById("crErr");
+    var text = ta ? String(ta.value || "").trim() : "";
+    if (!text) { if (err) err.textContent = L("Write your answer first.", "اكتب إجابتك الأول."); return; }
+    if (err) err.textContent = L("Saving...", "بيتحفظ...");
+    apiPost({ action: "crowdRespond", activityId: aid, text: text }).then(function (res) {
+      if (res && res.ok && res.result) refreshCrowd(function () { toast(L("Answer saved.", "الإجابة اتحفظت.")); });
+      else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+    }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+  function refreshCrowd(cb) {
+    apiGet().then(function (snap) {
+      var h = hydrate(snap);
+      D.crowdActivities = h.crowdActivities; D.crowdResponses = h.crowdResponses; D.crowdRatings = h.crowdRatings;
+      if (cb) cb();
+      render();
+    }).catch(function () { render(); });
+  }
+
   /* ---------- users & accounts ---------- */
   function fmtLogin(v) {
     var s0 = String(v || "");
@@ -2141,6 +2296,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.rubricScores = (snap.rubricScores || []).map(function (x) { return { rubricId: x.rubricId, studentId: x.studentId, criterion: Number(x.criterion), level: Number(x.level) }; });
     out.assessments = (snap.assessments || []).map(function (a) { return { id: a.id, classId: a.classId, name: a.name, date: d2(a.date), type: a.type, outOf: Number(a.outOf) || 100 }; });
     out.assessmentMarks = (snap.assessmentMarks || []).map(function (m) { return { assessmentId: m.assessmentId, studentId: m.studentId, mark: Number(m.mark) }; });
+    out.crowdActivities = (snap.crowdActivities || []).map(function (a) { return { id: a.id, classId: a.classId, title: a.title, instructions: a.instructions, dueDate: d2(a.dueDate), anonymous: String(a.anonymous), by: a.by, created: String(a.created || "") }; });
+    out.crowdResponses = (snap.crowdResponses || []).map(function (r) { return { id: r.id, activityId: r.activityId, studentId: r.studentId, text: r.text, ts: String(r.ts || "") }; });
+    out.crowdRatings = (snap.crowdRatings || []).map(function (r) { return { activityId: r.activityId, responseId: r.responseId, raterId: r.raterId, rating: Number(r.rating) }; });
     out.accounts = (snap.users || []).map(function (u) {
       return { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr }, email: u.email || '', status: u.status || 'active', lastLogin: fmtLogin(u.lastLogin) };
     });
@@ -2506,6 +2664,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "tracking") inner = trackingScreen();
     else if (r.path === "formal") inner = formalScreen(r.id);
     else if (r.path === "rubrics") inner = rubricsScreen(r.id);
+    else if (r.path === "crowd") inner = crowdScreen(r.id);
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
     else if (r.path === "settings" || r.path === "schooladmin" || r.path === "system") inner = settingsScreen();
     else if (r.path === "attendance") inner = attendanceScreen();
@@ -2522,7 +2681,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -2537,6 +2696,19 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       Array.prototype.forEach.call(el.parentNode.querySelectorAll(".rub-btn"), function (b) { b.classList.remove("is-on"); });
       el.classList.add("is-on");
       apiPost({ action: "rubricScore", rubricId: parts[0], studentId: parts[1], criterion: Number(parts[2]), level: Number(parts[3]) });
+      return;
+    }
+    if (el.hasAttribute("data-cr")) {
+      var cp = el.getAttribute("data-cr").split(":");
+      Array.prototype.forEach.call(el.parentNode.querySelectorAll(".rub-btn"), function (b) { b.classList.remove("is-on"); });
+      el.classList.add("is-on");
+      apiPost({ action: "crowdRate", activityId: cp[0], responseId: cp[1], rating: Number(cp[2]) });
+      return;
+    }
+    if (el.hasAttribute("data-cr-del")) {
+      var cad = el.getAttribute("data-cr-del");
+      if (!window.confirm(L("Delete this activity with its answers and votes?", "تحذف النشاط بإجاباته وتصويتاته؟"))) return;
+      apiPost({ action: "crowdDelete", id: cad }).then(function () { refreshCrowd(); go("#/crowd"); });
       return;
     }
     if (el.hasAttribute("data-rub-del")) {
@@ -2691,6 +2863,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       });
       return;
     }
+    var crf = e.target.closest('[data-form="crowd"]');
+    if (crf) { e.preventDefault(); saveCrowdActivity(crf); return; }
+    var crr = e.target.closest('[data-form="crowd-resp"]');
+    if (crr) { e.preventDefault(); saveCrowdResponse(crr); return; }
     var rf = e.target.closest('[data-form="rubric"]');
     if (rf) { e.preventDefault(); saveRubric(rf); return; }
     var af = e.target.closest('[data-form="assess"]');
@@ -3250,6 +3426,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (t2.hasAttribute && t2.hasAttribute("data-track-student")) { ui.trackStudent = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-fa-class")) { ui.faClass = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-rub-class")) { ui.rubClass = t2.value; render(); return; }
+    if (t2.hasAttribute && t2.hasAttribute("data-cr-class")) { ui.crClass = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-fa-mark")) {
       var spec2 = t2.getAttribute("data-fa-mark").split(":");
       if (t2.value === "") return;
