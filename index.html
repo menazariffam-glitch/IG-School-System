@@ -342,6 +342,22 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 .rub-btn{width:30px;height:30px;border-radius:8px;border:1px solid #dbe4e2;background:#fff;font-weight:700;font-size:13px;color:#6b7c78}
 .rub-btn.is-on{background:#0f766e;border-color:#0f766e;color:#fff}
 
+.receipt-card{padding:18px}
+.rcpt-top{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f766e;padding-bottom:10px;margin-bottom:6px}
+.rcpt-top h2{font-size:18px;margin:0}
+.rcpt-top .logo{width:44px;height:44px;border-radius:10px;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+.rcpt-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e2e8f0;font-size:14px}
+.rcpt-row span:first-child{color:#64748b}
+.rcpt-amount{font-size:20px;font-weight:800;color:#0f766e}
+.rcpt-sign{display:flex;justify-content:space-between;margin-top:26px;font-size:12px;color:#475569}
+.rcpt-sign div{border-top:1px solid #94a3b8;padding-top:6px;width:45%;text-align:center}
+@media print{
+  .app-header,.bottom-nav,.drawer,.nav-group,.back,.no-print,.toast{display:none !important}
+  body{background:#fff}
+  .page{padding:0}
+  .receipt-card{box-shadow:none;border:none;padding:0}
+}
+
 </style>
 </head>
 <body>
@@ -933,7 +949,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt"].indexOf(r.path) >= 0) return moduleTitle(r.path);
     var map = { home: "home", students: "students", classes: "classes", timetable: "timetable", staff: "staff", users: "users", settings: "settings" };
     return t(map[r.path] || "home");
   }
@@ -2290,29 +2306,22 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     });
     return { billed: billed, collected: collected, outstanding: billed - collected };
   }
-  function openReceipt(pid) {
+  function receiptScreen(pid) {
     var p = (D.payments || []).filter(function (x) { return x.id === pid; })[0];
-    if (!p) return;
+    if (!p) return '<div class="page"><p class="empty">' + L("Receipt not found.", "الإيصال مش موجود.") + "</p></div>";
     var st = studentById(p.studentId), fee = feeList().filter(function (f) { return f.id === p.feeId; })[0];
     var mth = FEE_METHODS.filter(function (m) { return m[0] === p.method; })[0];
-    var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + L("Receipt", "إيصال") + " " + esc(p.receipt || "") + '</title><style>' +
-      "@page{size:A5;margin:12mm}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a;margin:0}" +
-      ".wrap{max-width:150mm;margin:0 auto}.top{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f766e;padding-bottom:8px}" +
-      ".logo{width:44px;height:44px;border-radius:10px;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}" +
-      "h1{font-size:17px;margin:0}.muted{color:#64748b;font-size:11px}.row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #e2e8f0;font-size:13px}" +
-      ".big{font-size:20px;font-weight:800;color:#0f766e}.sign{margin-top:28px;display:flex;justify-content:space-between;font-size:11px;color:#475569}" +
-      ".sign div{border-top:1px solid #94a3b8;padding-top:6px;width:45%;text-align:center}</style></head><body><div class=\"wrap\">" +
-      '<div class="top"><div><h1>' + esc(L(D.school.nameEn, D.school.nameAr)) + "</h1><div class=\"muted\">" + esc(L("Fee receipt", "إيصال سداد رسوم")) + "</div></div><div class=\"logo\">IG</div></div>" +
-      '<div class="row"><span>' + L("Receipt no.", "رقم الإيصال") + "</span><strong>" + esc(p.receipt || p.id) + "</strong></div>" +
-      '<div class="row"><span>' + L("Date", "التاريخ") + "</span><strong>" + esc(p.date) + "</strong></div>" +
-      '<div class="row"><span>' + L("Student", "الطالب") + "</span><strong>" + esc(st ? personName(st) : p.studentId) + "</strong></div>" +
-      '<div class="row"><span>' + L("Fee", "الرسم") + "</span><strong>" + esc(fee ? fee.name : "") + "</strong></div>" +
-      '<div class="row"><span>' + L("Method", "طريقة الدفع") + "</span><strong>" + esc(mth ? (lang === "ar" ? mth[2] : mth[1]) : p.method) + "</strong></div>" +
-      '<div class="row"><span>' + L("Amount paid", "المبلغ المدفوع") + '</span><span class="big">' + money(p.amount) + " " + L("EGP", "ج.م") + "</span></div>" +
-      '<div class="sign"><div>' + L("Parent / guardian", "ولي الأمر") + "</div><div>" + L("School stamp", "ختم المدرسة") + "</div></div>" +
-      "</div><script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>";
-    var w = window.open("", "_blank");
-    if (w) { w.document.open(); w.document.write(html); w.document.close(); }
+    return '<div class="page receipt-page"><div class="no-print tools"><button class="btn primary" data-print="1">' + L("Print receipt", "طباعة الإيصال") + "</button></div>" +
+      '<section class="card receipt-card"><div class="rcpt-top"><div><h2>' + esc(L(D.school.nameEn, D.school.nameAr)) + "</h2>" +
+      '<p class="muted small">' + L("Fee receipt", "إيصال سداد رسوم") + "</p></div><div class=\"logo\">IG</div></div>" +
+      '<div class="rcpt-row"><span>' + L("Receipt no.", "رقم الإيصال") + "</span><strong>" + esc(p.receipt || p.id) + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Date", "التاريخ") + "</span><strong>" + esc(p.date) + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Student", "الطالب") + "</span><strong>" + esc(st ? personName(st) : p.studentId) + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Fee", "الرسم") + "</span><strong>" + esc(fee ? fee.name : "") + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Method", "طريقة الدفع") + "</span><strong>" + esc(mth ? L(mth[1], mth[2]) : p.method) + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Amount paid", "المبلغ المدفوع") + '</span><span class="rcpt-amount">' + money(p.amount) + " " + L("EGP", "ج.م") + "</span></div>" +
+      '<div class="rcpt-sign"><div>' + L("Parent / guardian", "ولي الأمر") + "</div><div>" + L("School stamp", "ختم المدرسة") + "</div></div>" +
+      "</section></div>";
   }
   function financeScreen(id) {
     var pupil = isPupilRole();
@@ -3224,6 +3233,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "activities") inner = activitiesScreen(r.id);
     else if (r.path === "apply") inner = applyScreen();
     else if (r.path === "finance") inner = financeScreen(r.id);
+    else if (r.path === "receipt") inner = receiptScreen(r.id);
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
     else if (r.path === "settings" || r.path === "schooladmin" || r.path === "system") inner = settingsScreen();
     else if (r.path === "attendance") inner = attendanceScreen();
@@ -3249,6 +3259,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (a === "signout") { signOut(); return; }
     if (el.hasAttribute("data-rpt")) { ui.rptType = el.getAttribute("data-rpt"); render(); return; }
     if (a === "rpt-pdf") { printReport(); return; }
+    if (el.hasAttribute("data-print")) { window.print(); return; }
     if (a === "rpt-xls") { exportExcel(); return; }
     if (el.hasAttribute("data-rub")) {
       var parts = el.getAttribute("data-rub").split(":");
@@ -3257,7 +3268,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       apiPost({ action: "rubricScore", rubricId: parts[0], studentId: parts[1], criterion: Number(parts[2]), level: Number(parts[3]) });
       return;
     }
-    if (el.hasAttribute("data-fee-rcpt")) { openReceipt(el.getAttribute("data-fee-rcpt")); return; }
+    if (el.hasAttribute("data-fee-rcpt")) { go("#/receipt/" + el.getAttribute("data-fee-rcpt")); return; }
     if (el.hasAttribute("data-pay-del")) {
       apiPost({ action: "paymentDelete", id: el.getAttribute("data-pay-del") }).then(function () { refreshSimple(["payments"]); });
       return;
