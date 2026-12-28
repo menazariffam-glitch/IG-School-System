@@ -2429,6 +2429,17 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   function choiceList() { return D.subjectChoices || []; }
   function examFor(subjectId) { return (D.examEntries || []).filter(function (e) { return String(e.subjectId) === String(subjectId); })[0]; }
   function myChoices(sid) { return choiceList().filter(function (c) { return String(c.studentId) === String(sid); }); }
+  function fmtSession(v) {
+    var s = String(v || "");
+    var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return s;
+    var months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    return months[(Number(m[2]) || 1) - 1] + " " + m[1];
+  }
+  function fmtCode(v) {
+    var s = String(v || "");
+    return /^\d+$/.test(s) && s.length < 4 ? ("0000" + s).slice(-4) : s;
+  }
   function choiceStatusLabel(s) {
     if (s === "approved") return L("Approved", "مقبول");
     if (s === "rejected") return L("Rejected", "مرفوض");
@@ -2518,7 +2529,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     var mine = myChoices(sid);
     var entries = mine.map(function (c) { return examFor(c.subjectId) || {}; });
     var sessions = {};
-    entries.forEach(function (e) { if (e.session) sessions[e.session] = 1; });
+    entries.forEach(function (e) { if (e.session) sessions[fmtSession(e.session)] = 1; });
     var sessionList = Object.keys(sessions);
     var sessionText = sessionList.length ? sessionList.join(" · ") : L("Session not set", "الدورة غير محددة");
     if (sessionList.length === 1 && sessionText.indexOf("(") < 0) sessionText += " (NORMAL STAGE)";
@@ -2526,7 +2537,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       var sub = subjectById(c.subjectId) || { en: c.subjectId, ar: c.subjectId };
       var ex = examFor(c.subjectId) || {};
       return '<tr><td>' + esc(ex.board || "-") + "</td><td>" + esc(sub.en || nm(sub)) + "</td>" +
-        "<td>" + esc(ex.code || "-") + (ex.option ? "<br>" + esc(ex.option) : "") + "</td>" +
+        "<td>" + esc(fmtCode(ex.code) || "-") + (ex.option ? "<br>" + esc(ex.option) : "") + "</td>" +
         "<td>" + (Number(ex.fee) ? money(ex.fee) : "-") + "</td><td></td></tr>";
     }).join("");
     var guardian = st.guardian || {};
