@@ -2854,10 +2854,15 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     var g = function (k) { var n = form.querySelector("[data-dr-f=" + k + "]"); return n ? n.value.trim() : ""; };
     var err = document.getElementById("drErr");
     if (!g("value")) { if (err) err.textContent = L("Type the new value.", "اكتب القيمة الجديدة."); return; }
+    var me = myRecord();
     apiPost({ action: "dataReqSave", field: g("field"), value: g("value"), note: g("note") })
       .then(function (res) {
-        if (res && res.ok && res.result) refreshSimple(["dataRequests"], function () { toast(L("Request sent.", "الطلب اتبعت.")); });
-        else if (err) err.textContent = L("Could not send.", "مش قادر يبعت.");
+        if (res && res.ok && res.result) {
+          D.dataRequests = (D.dataRequests || []).concat([{ id: (res.result && res.result.id) || ("DR" + Date.now()), personType: isPupilRole() ? "student" : "staff", personId: (me && me.id) || "", field: g("field"), value: g("value"), note: g("note"), created: todayISO(), status: "pending" }]);
+          render();
+          toast(L("Request sent.", "الطلب اتبعت."));
+          refreshSimple(["dataRequests"]);
+        } else if (err) err.textContent = L("Could not send.", "مش قادر يبعت.");
       }).catch(function () { if (err) err.textContent = L("Could not send.", "مش قادر يبعت."); });
   }
 
