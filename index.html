@@ -367,6 +367,45 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 .public-title{flex:1;display:flex;flex-direction:column;line-height:1.25}
 .public-title strong{font-size:1.05rem}
 
+/* registration form statement (A4) */
+@page{size:A4;margin:12mm}
+.reg-page{background:#fff}
+.reg-card{background:#fff;color:#111;border:1px solid #111;padding:18px 20px;max-width:820px;margin:0 auto;font-family:Georgia,'Times New Roman',serif}
+.reg-school{font-size:15px;line-height:1.35}
+.reg-title{text-align:center;font-size:18px;margin:14px 0 6px;text-decoration:underline}
+.reg-session{text-align:center;font-weight:700;font-size:15px;margin-bottom:4px}
+.reg-year{text-align:center;font-size:15px;text-decoration:underline;margin-bottom:12px}
+.reg-fields{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;font-size:14px;margin-bottom:12px}
+.rf span{color:#111}
+.rf b{border-bottom:1px dotted #333;padding:0 4px;font-weight:600}
+.reg-table{width:100%;border-collapse:collapse;font-size:13px}
+.reg-table th,.reg-table td{border:1px solid #111;padding:7px 8px;vertical-align:top;text-align:left}
+.reg-table th{font-weight:600;background:#f3f4f6;font-size:12px}
+.reg-table td:nth-child(4),.reg-table td:nth-child(5){text-align:right}
+.reg-foot{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:22px;font-size:14px}
+.reg-sign{line-height:1.7}
+.reg-name{margin-top:6px}
+.reg-line{border-bottom:1px solid #111;height:26px;margin-top:18px}
+.reg-academic{text-align:center;margin-top:22px;font-size:13px}
+@media print{.reg-card{border:none;padding:0;max-width:none}.reg-page{padding:0}}
+
+/* subject picker */
+.subj-grid{display:grid;grid-template-columns:1fr;gap:10px;margin:12px 0 90px}
+@media(min-width:620px){.subj-grid{grid-template-columns:1fr 1fr}}
+.subj-card{display:flex;flex-direction:column;gap:4px;text-align:left;background:#fff;border:1px solid #e2e8e6;border-radius:14px;padding:12px 14px;font:inherit;color:inherit;cursor:pointer}
+.subj-card.is-on{border-color:#0f766e;box-shadow:0 0 0 2px rgba(15,118,110,.15)}
+.subj-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.subj-card-fee{font-size:.9rem;color:#0f766e;font-weight:600}
+.pick-bar{position:fixed;left:0;right:0;bottom:56px;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;z-index:30}
+.pick-bar .btn.ghost{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.4)}
+.pick-bar .btn.primary{background:#fff;color:#0f766e}
+@media print{.pick-bar{display:none}}
+
+/* exam entry cards */
+.exam-card{background:#fff;border:1px solid #e2e8e6;border-radius:14px;padding:14px;margin-bottom:12px}
+.exam-title{font-size:1.15rem;font-weight:700;margin:0 0 10px;color:#0f172a}
+@media print{.exam-card{border:none}}
+
 </style>
 </head>
 <body>
@@ -2403,29 +2442,29 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       var me = studentById(session.personId);
       if (!me) return '<div class="page"><p class="empty">' + L("No student linked to this account.", "مفيش طالب مربوط بالحساب ده.") + "</p></div>";
       var mine = myChoices(me.id);
-      var taken = mine.map(function (c) { return String(c.subjectId); });
-      var rows = mine.map(function (c) {
-        var sub = subjectById(c.subjectId) || { en: c.subjectId, ar: c.subjectId };
-        var ex = examFor(c.subjectId);
-        return '<div class="row plain"><span class="subj-badge">' + esc(sub.short || "•") + "</span>" +
-          '<span class="row-main"><strong>' + esc(nm(sub)) + "</strong>" +
-          '<span class="muted small">' + (ex ? esc(ex.board || "-") + " · " + esc(ex.session || "-") : L("no exam entry yet", "مفيش بيانات امتحان لسه")) + "</span></span>" +
-          '<span class="chip chip-quiet">' + choiceStatusLabel(c.status) + "</span>" +
-          '<button class="btn ghost sm" data-choice-del="' + c.id + '">' + L("Remove", "حذف") + "</button></div>";
+      var chosen = {};
+      mine.forEach(function (c) { chosen[String(c.subjectId)] = c; });
+      if (!ui.pick || ui.pickFor !== me.id) { ui.pick = {}; ui.pickFor = me.id; mine.forEach(function (c) { if (c.status !== "rejected") ui.pick[String(c.subjectId)] = 1; }); }
+      var pickCount = 0, pickFees = 0;
+      var cards = D.subjects.map(function (s) {
+        var ex = examFor(s.id) || {};
+        var on = !!ui.pick[String(s.id)];
+        if (on) { pickCount++; pickFees += Number(ex.fee) || 0; }
+        var st2 = chosen[String(s.id)];
+        return '<button class="subj-card' + (on ? " is-on" : "") + '" data-pick="' + s.id + '">' +
+          '<span class="subj-card-head"><strong>' + esc(nm(s)) + "</strong>" + (on ? '<span class="tick">✓</span>' : "") + "</span>" +
+          '<span class="muted small">' + esc(ex.board || L("Board not set", "البورد غير محدد")) + (ex.code ? " · " + esc(ex.code) : "") + "</span>" +
+          '<span class="subj-card-fee">' + (Number(ex.fee) ? money(ex.fee) + " " + L("EGP", "ج.م") : L("fee not set", "الرسوم غير محددة")) + "</span>" +
+          (st2 ? '<span class="chip ' + (st2.status === "approved" ? "chip-brand" : "chip-quiet") + '">' + choiceStatusLabel(st2.status) + "</span>" : "") +
+          "</button>";
       }).join("");
-      var avail = D.subjects.filter(function (s) { return taken.indexOf(String(s.id)) < 0; }).map(function (s) {
-        var ex = examFor(s.id);
-        return '<div class="row plain"><span class="subj-badge">' + esc(s.short || "•") + "</span>" +
-          '<span class="row-main"><strong>' + esc(nm(s)) + "</strong>" +
-          '<span class="muted small">' + (ex ? esc(ex.board || "-") + " · " + esc(ex.session || "-") : L("no exam entry yet", "مفيش بيانات امتحان لسه")) + "</span></span>" +
-          '<button class="btn ghost sm" data-choice-add="' + s.id + '">' + L("Add", "أضف") + "</button></div>";
-      }).join("");
+      var bar = '<div class="pick-bar"><div><strong>' + pickCount + "</strong> " + L("subjects", "مادة") +
+        ' · <strong>' + money(pickFees) + "</strong> " + L("EGP", "ج.م") + "</div>" +
+        '<div class="pick-actions"><a class="btn ghost sm" href="#/statement/' + me.id + '">' + L("Statement", "البيان") + "</a>" +
+        '<button class="btn primary sm" data-pick-submit="1">' + L("Submit request", "ابعت الطلب") + "</button></div></div>";
       return '<div class="page">' +
-        '<section class="card"><h3 class="sub-label">' + L("My subjects", "موادي") + "</h3>" +
-        '<div class="list">' + (rows || '<p class="foot-note">' + L("You have not chosen any subject yet.", "لسه مختارتش مواد.") + "</p>") + "</div>" +
-        '<div class="tools"><a class="btn ghost sm" href="#/statement/' + me.id + '">' + L("Printable statement", "بيان للطباعة") + "</a></div></section>" +
-        '<h3 class="sub-label">' + L("Available subjects", "المواد المتاحة") + "</h3>" +
-        '<div class="list">' + (avail || '<p class="foot-note">' + L("Nothing left to add.", "مفيش مواد تانية.") + "</p>") + "</div></div>";
+        '<p class="muted small">' + L("Tap a subject to select it, then submit your request to the coordinator.", "اضغط على المادة لتختارها، وبعدين ابعت الطلب للمنسق.") + "</p>" +
+        '<div class="subj-grid">' + cards + "</div>" + bar + "</div>";
     }
     var byStudent = {};
     choiceList().forEach(function (c) { (byStudent[c.studentId] = byStudent[c.studentId] || []).push(c); });
@@ -2449,11 +2488,13 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     var examRows = D.subjects.map(function (s) {
       var ex = examFor(s.id) || { board: "", session: "", code: "" };
       var boardOpts = BOARDS.map(function (b) { return '<option value="' + b[0] + '"' + (ex.board === b[0] ? " selected" : "") + ">" + L(b[1], b[2]) + "</option>"; }).join("");
-      return '<form class="user-form exam-row" data-form="exam" data-exam-sub="' + s.id + '"><div class="uf-grid uf-4">' +
-        '<label>' + L("Subject", "المادة") + "<div class=\"row-plain\"><strong>" + esc(nm(s)) + "</strong></div></label>" +
+      return '<form class="user-form exam-card" data-form="exam" data-exam-sub="' + s.id + '">' +
+        '<h3 class="exam-title">' + esc(nm(s)) + '</h3><div class="uf-grid uf-4">' +
         '<label>' + L("Board", "البورد") + '<select class="select" data-exam-f="board"><option value="">' + L("None", "بدون") + "</option>" + boardOpts + "</select></label>" +
         '<label>' + L("Session", "الدورة") + '<input data-exam-f="session" value="' + esc(ex.session) + '" placeholder="June 2027"></label>' +
         '<label>' + L("Code", "الكود") + '<input data-exam-f="code" value="' + esc(ex.code) + '" placeholder="0580"></label>' +
+        '<label>' + L("Option", "الأوبشن") + '<input data-exam-f="option" value="' + esc(ex.option || "") + '" placeholder="CX"></label>' +
+        '<label>' + L("B.C fee (EGP)", "رسوم B.C") + '<input data-exam-f="fee" type="number" min="0" value="' + (Number(ex.fee) || 0) + '"></label>' +
         '</div><div class="tools"><button class="btn ghost sm" type="submit">' + L("Save entry", "حفظ") + "</button></div></form>";
     }).join("");
     return '<div class="page">' +
@@ -2464,29 +2505,55 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         (admin ? examRows : '<p class="foot-note">' + L("Only an admin can change exam entries.", "الإدارة بس تقدر تغيّر بيانات الامتحانات.") + "</p>") : "") +
       "</div>";
   }
+  function yearGroupLabel(fg) {
+    if (!fg) return "";
+    var m = String(fg.en || "").match(/(\d+)/);
+    return m ? "Year " + m[1] : String(fg.en || "");
+  }
   function statementScreen(sid) {
     var st = studentById(sid);
     if (!st) return '<div class="page"><p class="empty">' + L("Student not found.", "الطالب مش موجود.") + "</p></div>";
     if (isPupilRole() && String(session.personId) !== String(sid)) return '<div class="page"><p class="empty">' + L("Not allowed.", "مش مسموح.") + "</p></div>";
     var fg = fgById(st.formGroup);
     var mine = myChoices(sid);
+    var entries = mine.map(function (c) { return examFor(c.subjectId) || {}; });
+    var sessions = {};
+    entries.forEach(function (e) { if (e.session) sessions[e.session] = 1; });
+    var sessionList = Object.keys(sessions);
+    var sessionText = sessionList.length ? sessionList.join(" · ") : L("Session not set", "الدورة غير محددة");
+    if (sessionList.length === 1 && sessionText.indexOf("(") < 0) sessionText += " (NORMAL STAGE)";
     var rows = mine.map(function (c) {
       var sub = subjectById(c.subjectId) || { en: c.subjectId, ar: c.subjectId };
       var ex = examFor(c.subjectId) || {};
-      return '<tr><td>' + esc(nm(sub)) + "</td><td>" + esc(ex.board || "-") + "</td><td>" + esc(ex.session || "-") + "</td><td>" + esc(ex.code || "-") + "</td><td>" + choiceStatusLabel(c.status) + "</td></tr>";
+      return '<tr><td>' + esc(ex.board || "-") + "</td><td>" + esc(sub.en || nm(sub)) + "</td>" +
+        "<td>" + esc(ex.code || "-") + (ex.option ? "<br>" + esc(ex.option) : "") + "</td>" +
+        "<td>" + (Number(ex.fee) ? money(ex.fee) : "-") + "</td><td></td></tr>";
     }).join("");
-    return '<div class="page receipt-page"><div class="no-print tools">' +
+    var guardian = st.guardian || {};
+    var coord = (D.school && D.school.head) || "";
+    return '<div class="page receipt-page reg-page"><div class="no-print tools">' +
       '<button class="btn primary" data-print="1">' + L("Print statement", "طباعة البيان") + "</button>" +
       '<a class="btn ghost" href="#/choices">' + L("Back", "رجوع") + "</a></div>" +
-      '<section class="card receipt-card"><div class="rcpt-top"><div><h2>' + esc(L(D.school.nameEn, D.school.nameAr)) + "</h2>" +
-      '<p class="muted small">' + L("Subject and exam statement", "بيان المواد والامتحانات") + "</p></div><div class=\"logo\">IG</div></div>" +
-      '<div class="rcpt-row"><span>' + L("Student", "الطالب") + "</span><strong>" + esc(personName(st)) + "</strong></div>" +
-      '<div class="rcpt-row"><span>' + L("Student ID", "رقم الطالب") + "</span><strong>" + esc(st.id) + "</strong></div>" +
-      '<div class="rcpt-row"><span>' + L("Form group", "الفصل") + "</span><strong>" + esc(fg ? nm(fg) : "-") + "</strong></div>" +
-      '<div class="rcpt-row"><span>' + L("Date", "التاريخ") + "</span><strong>" + esc(todayISO()) + "</strong></div>" +
-      '<table class="matrix" style="margin-top:12px"><thead><tr><th>' + L("Subject", "المادة") + "</th><th>" + L("Board", "البورد") + "</th><th>" + L("Session", "الدورة") + "</th><th>" + L("Code", "الكود") + "</th><th>" + L("Status", "الحالة") + "</th></tr></thead><tbody>" +
-      (rows || '<tr><td colspan="5">' + L("No subjects chosen yet.", "لسه مفيش مواد.") + "</td></tr>") + "</tbody></table>" +
-      '<div class="rcpt-sign"><div>' + L("Student signature", "توقيع الطالب") + "</div><div>" + L("Parent signature", "توقيع ولي الأمر") + "</div><div>" + L("School stamp", "ختم المدرسة") + "</div></div>" +
+      '<section class="reg-card">' +
+      '<div class="reg-top"><div class="reg-school"><strong>' + esc(L(D.school.nameEn, D.school.nameAr)) + "</strong><br>IGCSE Department</div></div>" +
+      '<h2 class="reg-title">Registration Form</h2>' +
+      '<div class="reg-session">' + esc(sessionText) + "</div>" +
+      '<div class="reg-year">' + esc(yearGroupLabel(fg)) + "</div>" +
+      '<div class="reg-fields">' +
+      '<div class="rf"><span>' + L("Student's Name", "اسم الطالب") + ":</span><b>" + esc(personName(st)) + "</b></div>" +
+      '<div class="rf"><span>' + L("Date of Birth", "تاريخ الميلاد") + ":</span><b>" + esc(st.dob || "-") + "</b></div>" +
+      '<div class="rf"><span>' + L("Email", "الإيميل") + ":</span><b>" + esc(guardian.email || "-") + "</b></div>" +
+      '<div class="rf"><span>' + L("Student's Mobile", "موبايل الطالب") + ":</span><b>-</b></div>" +
+      '<div class="rf"><span>' + L("Parent's Mobile", "موبايل ولي الأمر") + ":</span><b>" + esc(guardian.phone || "-") + "</b></div>" +
+      '<div class="rf"><span>' + L("Class", "الفصل") + ":</span><b>" + esc(fg ? fg.en : "-") + "</b></div>" +
+      '<div class="rf"><span>' + L("ID NO", "رقم الطالب") + ":</span><b>" + esc(st.id) + "</b></div>" +
+      "</div>" +
+      '<table class="reg-table"><thead><tr>' +
+      '<th>Board<br>"Cambridge, Oxford or Edexcel"</th><th>Subject</th><th>Code/option</th><th>B.C Fees</th><th>Full school Fees<br>*First time</th>' +
+      "</tr></thead><tbody>" + (rows || '<tr><td colspan="5">' + L("No subjects chosen yet.", "لسه مفيش مواد.") + "</td></tr>") + "</tbody></table>" +
+      '<div class="reg-foot"><div class="reg-sign"><div>IG Coordinator</div><div class="reg-name">' + esc(coord || "-") + '</div><div>' + L("Date", "التاريخ") + ": " + esc(todayISO()) + "</div></div>" +
+      '<div class="reg-sign"><div>' + L("Parent's Signature", "توقيع ولي الأمر") + '</div><div class="reg-line"></div></div></div>' +
+      '<div class="reg-academic">Academic Year ' + esc(D.school.year || "") + "</div>" +
       "</section></div>";
   }
   function saveChoice(subjectId) {
@@ -2500,7 +2567,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   function saveExam(form) {
     var sub = form.getAttribute("data-exam-sub");
     var g = function (k) { var el = form.querySelector("[data-exam-f=" + k + "]"); return el ? el.value : ""; };
-    apiPost({ action: "examSave", subjectId: sub, board: g("board"), session: g("session"), code: g("code") })
+    apiPost({ action: "examSave", subjectId: sub, board: g("board"), session: g("session"), code: g("code"), option: g("option"), fee: Number(g("fee")) || 0 })
       .then(function (res) {
         if (res && res.ok && res.result) refreshSimple(["examEntries"], function () { toast(L("Exam entry saved.", "بيانات الامتحان اتحفظت.")); });
         else toast(L("Could not save.", "مش قادر يحفظ."));
@@ -3428,7 +3495,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.discounts = (snap.discounts || []).map(function (x) { return { id: x.id, name: x.name, type: String(x.type || "percent"), value: Number(x.value) || 0, audience: String(x.audience || "all"), audienceId: x.audienceId, feeId: x.feeId }; });
     out.permissions = snap.permissions || {};
     out.subjectChoices = (snap.subjectChoices || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), subjectId: String(x.subjectId || ""), status: String(x.status || "pending"), created: String(x.created || ""), by: x.by }; });
-    out.examEntries = (snap.examEntries || []).map(function (x) { return { id: String(x.id || ""), subjectId: String(x.subjectId || ""), board: String(x.board || ""), session: String(x.session || ""), code: String(x.code || "") }; });
+    out.examEntries = (snap.examEntries || []).map(function (x) { return { id: String(x.id || ""), subjectId: String(x.subjectId || ""), board: String(x.board || ""), session: String(x.session || ""), code: String(x.code || ""), option: String(x.option || ""), fee: Number(x.fee) || 0 }; });
     out.dataRequests = (snap.dataRequests || []).map(function (x) { return { id: x.id, personType: String(x.personType || "student"), personId: String(x.personId || ""), field: String(x.field || ""), value: String(x.value || ""), note: x.note, by: x.by, created: String(x.created || ""), status: String(x.status || "pending"), decidedBy: x.decidedBy, decidedAt: x.decidedAt }; });
     out.payments = (snap.payments || []).map(function (p) { return { id: p.id, feeId: p.feeId, studentId: p.studentId, amount: Number(p.amount) || 0, method: String(p.method || "cash"), date: d2(p.date), receipt: p.receipt, note: p.note }; });
     out.accounts = (snap.users || []).map(function (u) {
@@ -3832,7 +3899,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -3848,6 +3915,22 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       Array.prototype.forEach.call(el.parentNode.querySelectorAll(".rub-btn"), function (b) { b.classList.remove("is-on"); });
       el.classList.add("is-on");
       apiPost({ action: "rubricScore", rubricId: parts[0], studentId: parts[1], criterion: Number(parts[2]), level: Number(parts[3]) });
+      return;
+    }
+    if (el.hasAttribute("data-pick")) {
+      var pid = el.getAttribute("data-pick");
+      ui.pick = ui.pick || {};
+      if (ui.pick[pid]) delete ui.pick[pid]; else ui.pick[pid] = 1;
+      render();
+      return;
+    }
+    if (el.hasAttribute("data-pick-submit")) {
+      var ids = Object.keys(ui.pick || {});
+      if (!ids.length) { toast(L("Pick at least one subject.", "اختار مادة على الأقل.")); return; }
+      apiPost({ action: "choiceSubmit", subjectIds: ids }).then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["subjectChoices"], function () { toast(L("Request sent to the coordinator.", "الطلب اتبعت للمنسق.")); });
+        else toast(L("Could not send.", "مش قادر يبعت."));
+      });
       return;
     }
     if (el.hasAttribute("data-choice-add")) { saveChoice(el.getAttribute("data-choice-add")); return; }
