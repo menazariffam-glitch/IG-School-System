@@ -730,10 +730,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       descAr: "برنامج أنشطة بتسجيل أونلاين وقوائم مشاركين." },
     { id: "needs", group: "learn", en: "Individual needs", ar: "احتياجات فردية", icon: "heart",
       descEn: "Individual education plans and learning support records.",
-      descAr: "خطط تعليم فردية وسجلات دعم التعلم." },
+      descAr: "خطط تعليم فردية وسجلات دعم التعلم." , built: true},
     { id: "library", group: "learn", en: "Library", ar: "المكتبة", icon: "book",
       descEn: "Catalogue and loan any item: books, devices, cameras.",
-      descAr: "فهرسة وإعارة أي حاجة: كتب، أجهزة، كاميرات." },
+      descAr: "فهرسة وإعارة أي حاجة: كتب، أجهزة، كاميرات." , built: true},
 
     { id: "students", group: "people", en: "Students", ar: "الطلبة", icon: "users", built: true,
       descEn: "Student profiles: personal, family, medical and academic data in one place.",
@@ -746,7 +746,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       descAr: "تسجيل حضور الفصول، تسجيل غياب مسبق، تقارير الغياب.", built: true },
     { id: "behaviour", group: "people", en: "Behaviour", ar: "السلوك", icon: "flag",
       descEn: "Positive and negative behaviour notes with follow-up.",
-      descAr: "ملاحظات سلوك إيجابي وسلبي مع متابعة." },
+      descAr: "ملاحظات سلوك إيجابي وسلبي مع متابعة." , built: true},
     { id: "dataupdater", group: "people", en: "Data updater", ar: "تحديث البيانات", icon: "edit",
       descEn: "Staff and parents submit changes to personal and medical data.",
       descAr: "الموظفين وأولياء الأمور يعدّلوا البيانات الشخصية والطبية." },
@@ -953,7 +953,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         if (m.group !== g.id) return false;
         if (m.adminOnly && session.role !== "admin") return false;
         if (session.role === "student" || session.role === "parent") {
-          return ["timetable", "messenger", "attendance", "markbook", "planner", "crowd", "rubrics", "formal"].indexOf(m.id) >= 0;
+          return ["timetable", "messenger", "attendance", "markbook", "planner", "crowd", "rubrics", "formal", "behaviour", "library", "needs"].indexOf(m.id) >= 0;
         }
         return true;
       });
@@ -1913,6 +1913,208 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }).catch(function () { render(); });
   }
 
+  /* ---------- behaviour ---------- */
+  function behNotes() {
+    return (D.behaviour || []).slice().sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : 0; });
+  }
+  function behPoints(sid) {
+    var t = 0;
+    behNotes().forEach(function (n) { if (String(n.studentId) === String(sid)) t += Number(n.points) || 0; });
+    return t;
+  }
+  function behaviourScreen() {
+    var pupil = isPupilRole();
+    var me = pupil ? studentById(session.personId) : null;
+    var fgs = myFormGroups();
+    if (!ui.bhFg || !fgs.some(function (f) { return f.id === ui.bhFg; })) ui.bhFg = fgs[0] ? fgs[0].id : null;
+    var kids = pupil ? [me] : studentsIn(ui.bhFg);
+    var ids = {};
+    kids.forEach(function (k) { if (k) ids[k.id] = 1; });
+    var list = behNotes().filter(function (n) { return ids[n.studentId]; });
+    var total = 0;
+    kids.forEach(function (k) { if (k) total += behPoints(k.id); });
+    var rows = list.map(function (n) {
+      var st = studentById(n.studentId);
+      var pos = n.type === "positive";
+      return '<div class="row plain"><span class="avatar sm">' + (st ? initials(st) : "?") + "</span>" +
+        '<span class="row-main"><strong>' + esc(st ? personName(st) : n.studentId) + "</strong>" +
+        '<span class="muted small">' + esc(n.date) + " · " + esc(n.descriptor || "") + (n.comment ? " · " + esc(n.comment) : "") + "</span></span>" +
+        '<span class="chip ' + (pos ? "chip-brand" : "chip-quiet") + '">' + (pos ? "+" : "") + n.points + "</span>" +
+        (pupil ? "" : '<button class="btn ghost sm" data-bh-del="' + n.id + '">' + L("Delete", "حذف") + "</button>") + "</div>";
+    }).join("");
+    var fgSel = pupil ? "" : '<div class="tools"><select class="select wide" data-bh-fg>' + fgs.map(function (f) {
+      return '<option value="' + f.id + '"' + (f.id === ui.bhFg ? " selected" : "") + ">" + esc(nm(f)) + "</option>";
+    }).join("") + "</select></div>";
+    var form = pupil ? "" : '<section class="card"><h3 class="sub-label">' + L("New note", "ملاحظة جديدة") + "</h3>" +
+      '<form class="user-form" data-form="behaviour"><div class="uf-grid">' +
+      '<label>' + L("Student", "الطالب") + '<select class="select" data-bh-f="studentId">' + kids.map(function (k) {
+        return '<option value="' + k.id + '">' + esc(personName(k)) + "</option>";
+      }).join("") + "</select></label>" +
+      '<label>' + L("Type", "النوع") + '<select class="select" data-bh-f="type"><option value="positive">' + L("Positive", "إيجابي") + '</option><option value="negative">' + L("Negative", "سلبي") + "</option></select></label>" +
+      '<label>' + L("Points", "نقاط") + '<input data-bh-f="points" type="number" min="1" max="50" value="1"></label>' +
+      '<label>' + L("Date", "التاريخ") + '<input data-bh-f="date" type="date" value="' + todayISO() + '"></label></div>' +
+      '<label style="display:block;margin-top:8px">' + L("Descriptor", "الوصف") + '<input data-bh-f="descriptor" placeholder="' + esc(L("Excellent effort in class", "مجهود ممتاز في الحصة")) + '"></label>' +
+      '<label style="display:block;margin-top:8px">' + L("Comment", "تعليق") + '<input data-bh-f="comment"></label>' +
+      '<p class="form-err" id="bhErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Save note", "حفظ الملاحظة") + "</button></div></form></section>";
+    var head = '<section class="card"><h2>' + L("Behaviour", "السلوك") + "</h2>" +
+      '<p class="muted small">' + (pupil ? esc(personName(me)) : esc(nm(fgById(ui.bhFg) || { en: "-", ar: "-" }))) + " · " +
+      L("points", "نقاط") + ": <strong>" + total + "</strong></p></section>";
+    return '<div class="page">' + head + fgSel +
+      '<h3 class="sub-label">' + L("Recent notes", "أحدث الملاحظات") + "</h3>" +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("No notes yet.", "مفيش ملاحظات لسه.") + "</p>") + "</div>" + form + "</div>";
+  }
+  function saveBehaviour(form) {
+    var v = function (k) { var el = form.querySelector("[data-bh-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("bhErr");
+    var sid = v("studentId");
+    if (!sid) { if (err) err.textContent = L("Pick a student.", "اختار طالب."); return; }
+    var pts = Math.abs(Number(v("points")) || 1);
+    if (v("type") !== "positive") pts = -pts;
+    if (err) err.textContent = L("Saving...", "بيتحفظ...");
+    apiPost({ action: "behaviourSave", studentId: sid, date: v("date") || todayISO(), type: v("type") || "positive", points: pts, descriptor: v("descriptor"), comment: v("comment") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["behaviour"], function () { toast(L("Note saved.", "الملاحظة اتحفظت.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+
+  /* ---------- individual needs ---------- */
+  function needsList() { return (D.needs || []).slice(); }
+  function needsScreen() {
+    var pupil = isPupilRole();
+    var me = pupil ? studentById(session.personId) : null;
+    var fgs = myFormGroups();
+    if (!ui.nnFg || !fgs.some(function (f) { return f.id === ui.nnFg; })) ui.nnFg = fgs[0] ? fgs[0].id : null;
+    var kids = pupil ? [me] : studentsIn(ui.nnFg);
+    var ids = {};
+    kids.forEach(function (k) { if (k) ids[k.id] = 1; });
+    var list = needsList().filter(function (n) { return ids[n.studentId]; });
+    var rows = list.map(function (n) {
+      var st = studentById(n.studentId);
+      return '<div class="row plain"><span class="avatar sm">' + (st ? initials(st) : "?") + "</span>" +
+        '<span class="row-main"><strong>' + esc(st ? personName(st) : n.studentId) + "</strong>" +
+        '<span class="muted small">' + esc(n.category || "") + " · " + esc(n.summary || "") + (n.review ? " · " + L("review", "مراجعة") + " " + esc(n.review) : "") + "</span></span>" +
+        '<span class="chip chip-quiet">' + esc(n.status || "open") + "</span>" +
+        (pupil ? "" : '<button class="btn ghost sm" data-nn-del="' + n.id + '">' + L("Delete", "حذف") + "</button>") + "</div>";
+    }).join("");
+    var fgSel = pupil ? "" : '<div class="tools"><select class="select wide" data-nn-fg>' + fgs.map(function (f) {
+      return '<option value="' + f.id + '"' + (f.id === ui.nnFg ? " selected" : "") + ">" + esc(nm(f)) + "</option>";
+    }).join("") + "</select></div>";
+    var CATS = ["Learning support", "EAL", "Medical", "Gifted and talented", "Other"];
+    var form = pupil ? "" : '<section class="card"><h3 class="sub-label">' + L("New support plan", "خطة دعم جديدة") + "</h3>" +
+      '<form class="user-form" data-form="need"><div class="uf-grid">' +
+      '<label>' + L("Student", "الطالب") + '<select class="select" data-nn-f="studentId">' + kids.map(function (k) {
+        return '<option value="' + k.id + '">' + esc(personName(k)) + "</option>";
+      }).join("") + "</select></label>" +
+      '<label>' + L("Category", "النوع") + '<select class="select" data-nn-f="category">' + CATS.map(function (c) {
+        return '<option value="' + esc(c) + '">' + esc(c) + "</option>";
+      }).join("") + "</select></label>" +
+      '<label>' + L("Review date", "تاريخ المراجعة") + '<input data-nn-f="review" type="date" value="' + todayISO() + '"></label>' +
+      '<label>' + L("Status", "الحالة") + '<select class="select" data-nn-f="status"><option value="open">' + L("Open", "مفتوح") + '</option><option value="review">' + L("Under review", "تحت المراجعة") + '</option><option value="closed">' + L("Closed", "مقفول") + "</option></select></label></div>" +
+      '<label style="display:block;margin-top:8px">' + L("Summary", "الملخص") + '<input data-nn-f="summary" placeholder="' + esc(L("Needs extra time in written work", "محتاج وقت إضافي في العمل الكتابي")) + '"></label>' +
+      '<label style="display:block;margin-top:8px">' + L("Strategies", "الاستراتيجيات") + '<textarea data-nn-f="strategies" rows="3" style="width:100%;font-size:15px;padding:10px;border:1px solid #dbe4e2;border-radius:10px"></textarea></label>' +
+      '<p class="form-err" id="nnErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Save plan", "حفظ الخطة") + "</button></div></form></section>";
+    return '<div class="page">' + fgSel +
+      '<h3 class="sub-label">' + L("Support plans", "خطط الدعم") + "</h3>" +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("No plans yet.", "مفيش خطط لسه.") + "</p>") + "</div>" + form + "</div>";
+  }
+  function saveNeed(form) {
+    var v = function (k) { var el = form.querySelector("[data-nn-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("nnErr");
+    if (!v("studentId")) { if (err) err.textContent = L("Pick a student.", "اختار طالب."); return; }
+    if (!String(v("summary")).trim()) { if (err) err.textContent = L("Summary is required.", "الملخص مطلوب."); return; }
+    if (err) err.textContent = L("Saving...", "بيتحفظ...");
+    apiPost({ action: "needSave", studentId: v("studentId"), category: v("category"), summary: v("summary"), strategies: v("strategies"), review: v("review"), status: v("status") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["needs"], function () { toast(L("Plan saved.", "الخطة اتحفظت.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+
+  /* ---------- library ---------- */
+  function libItems() { return (D.libraryItems || []).slice().sort(function (x, y) { return x.title < y.title ? -1 : 1; }); }
+  function libOpenLoans(itemId) {
+    return (D.libraryLoans || []).filter(function (l) { return (!itemId || String(l.itemId) === String(itemId)) && !l.returned; });
+  }
+  function libAvailable(it) { return (Number(it.copies) || 1) - libOpenLoans(it.id).length; }
+  function libraryScreen(id) {
+    var pupil = isPupilRole();
+    var me = pupil ? studentById(session.personId) : null;
+    if (id) {
+      var it = libItems().filter(function (x) { return x.id === id; })[0];
+      if (!it) return '<div class="page"><p class="empty">' + L("Item not found.", "العنصر مش موجود.") + "</p></div>";
+      var loans = (D.libraryLoans || []).filter(function (l) { return String(l.itemId) === String(id); })
+        .filter(function (l) { return !pupil || String(l.studentId) === String(me.id); })
+        .sort(function (x, y) { return x.due < y.due ? 1 : -1; });
+      var rows = loans.map(function (l) {
+        var st = studentById(l.studentId);
+        var late = !l.returned && l.due && l.due < todayISO();
+        return '<div class="row plain"><span class="avatar sm">' + (st ? initials(st) : "?") + "</span>" +
+          '<span class="row-main"><strong>' + esc(st ? personName(st) : l.studentId) + "</strong>" +
+          '<span class="muted small">' + L("due", "الاستحقاق") + " " + esc(l.due || "-") + (l.returned ? " · " + L("returned", "اترجّع") + " " + esc(l.returned) : "") + "</span></span>" +
+          (l.returned ? '<span class="chip chip-quiet">' + L("Returned", "مرتجع") + "</span>"
+            : (late ? '<span class="chip">' + L("Overdue", "متأخر") + "</span>" : '<span class="chip chip-brand">' + L("On loan", "مستعار") + "</span>") +
+              (pupil ? "" : '<button class="btn ghost sm" data-lib-ret="' + l.id + '">' + L("Return", "إرجاع") + "</button>")) + "</div>";
+      }).join("");
+      var form = pupil ? "" : '<section class="card"><h3 class="sub-label">' + L("Loan to a student", "إعارة لطالب") + "</h3>" +
+        '<form class="user-form" data-form="libloan" data-lib-item="' + it.id + '"><div class="uf-grid">' +
+        '<label>' + L("Student", "الطالب") + '<select class="select" data-lib-f="studentId">' + D.students.map(function (k) {
+          return '<option value="' + k.id + '">' + esc(personName(k)) + " · " + esc(nm(fgById(k.formGroup) || { en: "", ar: "" })) + "</option>";
+        }).join("") + "</select></label>" +
+        '<label>' + L("Due date", "تاريخ الاستحقاق") + '<input data-lib-f="due" type="date" value="' + todayISO() + '"></label></div>' +
+        '<p class="form-err" id="lbErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Loan", "إعارة") + "</button></div></form></section>";
+      return '<div class="page"><a class="back" href="#/library">' + icon("chevron", "back-ic") + L("Library", "المكتبة") + "</a>" +
+        '<section class="card"><h2>' + esc(it.title) + '</h2><p class="muted small">' + esc(it.author || "") + " · " + esc(it.type || "book") + " · " +
+        L("available", "متاح") + " " + libAvailable(it) + " / " + (Number(it.copies) || 1) + "</p>" +
+        (pupil ? "" : '<div class="tools"><button class="btn ghost sm" data-lib-del="' + it.id + '">' + L("Delete item", "حذف العنصر") + "</button></div>") + "</section>" +
+        '<h3 class="sub-label">' + L("Loans", "الإعارات") + "</h3>" +
+        '<div class="list">' + (rows || '<p class="foot-note">' + L("No loans yet.", "مفيش إعارات لسه.") + "</p>") + "</div>" + form + "</div>";
+    }
+    var items = libItems();
+    var cards = items.map(function (it) {
+      var av = libAvailable(it);
+      return '<a class="dept-card" href="#/library/' + it.id + '"><div class="dept-head"><strong>' + esc(it.title) + "</strong>" +
+        '<span class="muted small">' + esc(it.author || "") + "</span></div>" +
+        '<div class="dept-stats"><span><b>' + av + "</b> / " + (Number(it.copies) || 1) + " " + L("available", "متاح") + "</span></div></a>";
+    }).join("");
+    var form = pupil ? "" : '<section class="card"><h3 class="sub-label">' + L("New item", "عنصر جديد") + "</h3>" +
+      '<form class="user-form" data-form="libitem"><div class="uf-grid">' +
+      '<label>' + L("Title", "العنوان") + '<input data-lib-f="title"></label>' +
+      '<label>' + L("Author", "المؤلف") + '<input data-lib-f="author"></label>' +
+      '<label>' + L("Type", "النوع") + '<select class="select" data-lib-f="type"><option value="book">' + L("Book", "كتاب") + '</option><option value="equipment">' + L("Equipment", "جهاز") + '</option><option value="other">' + L("Other", "أخرى") + "</option></select></label>" +
+      '<label>' + L("Copies", "عدد النسخ") + '<input data-lib-f="copies" type="number" min="1" max="99" value="1"></label></div>' +
+      '<p class="form-err" id="liErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Add", "إضافة") + "</button></div></form></section>";
+    return '<div class="page">' + (cards ? '<div class="dept-grid">' + cards + "</div>" : '<p class="foot-note">' + L("No items yet.", "مفيش عناصر لسه.") + "</p>") + form + "</div>";
+  }
+  function saveLibItem(form) {
+    var v = function (k) { var el = form.querySelector("[data-lib-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("liErr");
+    if (!String(v("title")).trim()) { if (err) err.textContent = L("Title is required.", "العنوان مطلوب."); return; }
+    apiPost({ action: "libraryItemSave", title: v("title"), author: v("author"), type: v("type"), copies: Number(v("copies")) || 1 })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["libraryItems"], function () { toast(L("Item added.", "العنصر اتضاف.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+  function saveLibLoan(form) {
+    var itemId = form.getAttribute("data-lib-item");
+    var v = function (k) { var el = form.querySelector("[data-lib-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("lbErr");
+    apiPost({ action: "libraryLoan", itemId: itemId, studentId: v("studentId"), due: v("due") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["libraryLoans"], function () { toast(L("Loaned.", "اتعملت إعارة.")); });
+        else if (err) err.textContent = L("Could not loan.", "مش قادر يعير.");
+      }).catch(function () { if (err) err.textContent = L("Could not loan.", "مش قادر يعير."); });
+  }
+  function refreshSimple(keys, cb) {
+    apiGet().then(function (snap) {
+      var h = hydrate(snap);
+      keys.forEach(function (k) { D[k] = h[k]; });
+      if (cb) cb();
+      render();
+    }).catch(function () { render(); });
+  }
+
   /* ---------- users & accounts ---------- */
   function fmtLogin(v) {
     var s0 = String(v || "");
@@ -2306,6 +2508,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.crowdActivities = (snap.crowdActivities || []).map(function (a) { return { id: a.id, classId: a.classId, title: a.title, instructions: a.instructions, dueDate: d2(a.dueDate), anonymous: String(a.anonymous), by: a.by, created: String(a.created || "") }; });
     out.crowdResponses = (snap.crowdResponses || []).map(function (r) { return { id: r.id, activityId: r.activityId, studentId: r.studentId, text: r.text, ts: String(r.ts || "") }; });
     out.crowdRatings = (snap.crowdRatings || []).map(function (r) { return { activityId: r.activityId, responseId: r.responseId, raterId: r.raterId, rating: Number(r.rating) }; });
+    out.behaviour = (snap.behaviour || []).map(function (b) { return { id: b.id, studentId: b.studentId, date: d2(b.date), type: String(b.type || "positive"), points: Number(b.points) || 0, descriptor: b.descriptor, comment: b.comment, by: b.by }; });
+    out.needs = (snap.needs || []).map(function (n) { return { id: n.id, studentId: n.studentId, category: n.category, summary: n.summary, strategies: n.strategies, review: d2(n.review), status: String(n.status || "open"), by: n.by }; });
+    out.libraryItems = (snap.libraryItems || []).map(function (x) { return { id: x.id, title: x.title, author: x.author, type: String(x.type || "book"), copies: Number(x.copies) || 1 }; });
+    out.libraryLoans = (snap.libraryLoans || []).map(function (x) { return { id: x.id, itemId: x.itemId, studentId: x.studentId, loaned: d2(x.loaned), due: d2(x.due), returned: d2(x.returned) }; });
     out.accounts = (snap.users || []).map(function (u) {
       return { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr }, email: u.email || '', status: u.status || 'active', lastLogin: fmtLogin(u.lastLogin) };
     });
@@ -2672,6 +2878,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "formal") inner = formalScreen(r.id);
     else if (r.path === "rubrics") inner = rubricsScreen(r.id);
     else if (r.path === "crowd") inner = crowdScreen(r.id);
+    else if (r.path === "behaviour") inner = behaviourScreen();
+    else if (r.path === "needs") inner = needsScreen();
+    else if (r.path === "library") inner = libraryScreen(r.id);
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
     else if (r.path === "settings" || r.path === "schooladmin" || r.path === "system") inner = settingsScreen();
     else if (r.path === "attendance") inner = attendanceScreen();
@@ -2688,7 +2897,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -2703,6 +2912,23 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       Array.prototype.forEach.call(el.parentNode.querySelectorAll(".rub-btn"), function (b) { b.classList.remove("is-on"); });
       el.classList.add("is-on");
       apiPost({ action: "rubricScore", rubricId: parts[0], studentId: parts[1], criterion: Number(parts[2]), level: Number(parts[3]) });
+      return;
+    }
+    if (el.hasAttribute("data-bh-del")) {
+      apiPost({ action: "behaviourDelete", id: el.getAttribute("data-bh-del") }).then(function () { refreshSimple(["behaviour"]); });
+      return;
+    }
+    if (el.hasAttribute("data-nn-del")) {
+      apiPost({ action: "needDelete", id: el.getAttribute("data-nn-del") }).then(function () { refreshSimple(["needs"]); });
+      return;
+    }
+    if (el.hasAttribute("data-lib-del")) {
+      if (!window.confirm(L("Delete this item and its loans?", "تحذف العنصر وإعاراته؟"))) return;
+      apiPost({ action: "libraryItemDelete", id: el.getAttribute("data-lib-del") }).then(function () { refreshSimple(["libraryItems", "libraryLoans"]); go("#/library"); });
+      return;
+    }
+    if (el.hasAttribute("data-lib-ret")) {
+      apiPost({ action: "libraryReturn", id: el.getAttribute("data-lib-ret") }).then(function () { refreshSimple(["libraryLoans"], function () { toast(L("Returned.", "اترجّع.")); }); });
       return;
     }
     if (el.hasAttribute("data-cr")) {
@@ -2870,6 +3096,14 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       });
       return;
     }
+    var bhf = e.target.closest('[data-form="behaviour"]');
+    if (bhf) { e.preventDefault(); saveBehaviour(bhf); return; }
+    var nnf = e.target.closest('[data-form="need"]');
+    if (nnf) { e.preventDefault(); saveNeed(nnf); return; }
+    var lif = e.target.closest('[data-form="libitem"]');
+    if (lif) { e.preventDefault(); saveLibItem(lif); return; }
+    var llf = e.target.closest('[data-form="libloan"]');
+    if (llf) { e.preventDefault(); saveLibLoan(llf); return; }
     var crf = e.target.closest('[data-form="crowd"]');
     if (crf) { e.preventDefault(); saveCrowdActivity(crf); return; }
     var crr = e.target.closest('[data-form="crowd-resp"]');
@@ -3434,6 +3668,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (t2.hasAttribute && t2.hasAttribute("data-fa-class")) { ui.faClass = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-rub-class")) { ui.rubClass = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-cr-class")) { ui.crClass = t2.value; render(); return; }
+    if (t2.hasAttribute && t2.hasAttribute("data-bh-fg")) { ui.bhFg = t2.value; render(); return; }
+    if (t2.hasAttribute && t2.hasAttribute("data-nn-fg")) { ui.nnFg = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-fa-mark")) {
       var spec2 = t2.getAttribute("data-fa-mark").split(":");
       if (t2.value === "") return;
