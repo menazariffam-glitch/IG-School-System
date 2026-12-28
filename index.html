@@ -292,6 +292,17 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   padding:12px 16px;border-radius:12px;font-size:14px;max-width:88vw;z-index:99;box-shadow:0 8px 24px rgba(16,35,31,.25)}
 @media(max-width:520px){.uf-grid{grid-template-columns:1fr}}
 
+/* ---------- departments ---------- */
+.dept-grid{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:640px){.dept-grid{grid-template-columns:1fr 1fr}}
+.dept-card{display:block;background:#fff;border:1px solid #e3e9e7;border-radius:14px;padding:14px;text-decoration:none;color:inherit}
+.dept-card:active{background:#f6f9f8}
+.dept-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.dept-head strong{font-size:16px}
+.dept-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.dept-stats{display:flex;gap:14px;font-size:12px;color:#6b7c78}
+.dept-stats b{color:#0f766e;font-size:14px}
+
 </style>
 </head>
 <body>
@@ -666,7 +677,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     { id: "planner", group: "learn", en: "Planner", ar: "خطط الدروس", icon: "book",
       descEn: "Lesson plans with rich media, homework, outcomes and class attendance.",
       descAr: "خطط دروس بوسائط متعددة، واجبات، نواتج تعلم وحضور الحصة.", built: true },
-    { id: "departments", group: "learn", en: "Departments", ar: "الأقسام", icon: "building",
+    { id: "departments", group: "learn", en: "Departments", ar: "الأقسام", icon: "building", built: true,
       descEn: "Learning areas, scope and sequence, and department documents.",
       descAr: "مجالات التعلم وتسلسل المنهج وملفات الأقسام." },
     { id: "resources", group: "learn", en: "Resources", ar: "المصادر", icon: "folder",
@@ -882,7 +893,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance"].indexOf(r.path) >= 0) return moduleTitle(r.path);
     var map = { home: "home", students: "students", classes: "classes", timetable: "timetable", staff: "staff", users: "users", settings: "settings" };
     return t(map[r.path] || "home");
   }
@@ -1356,6 +1367,86 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }).join("");
     return '<div class="page"><div class="count muted small">' + list.length + " " + t("staffCount") + "</div>" +
       '<div class="list">' + rows + "</div></div>";
+  }
+
+  /* ---------- departments ---------- */
+  function deptKey(name) { return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "unassigned"; }
+  function deptList() {
+    var map = {};
+    D.staff.forEach(function (sf) {
+      var name = (sf.dept && sf.dept.en) ? sf.dept.en : "Unassigned";
+      var k = deptKey(name);
+      if (!map[k]) map[k] = { key: k, name: { en: name, ar: (sf.dept && sf.dept.ar) || name }, staff: [] };
+      map[k].staff.push(sf);
+    });
+    return Object.keys(map).sort().map(function (k) { return map[k]; });
+  }
+  function deptInfo(d) {
+    var ids = d.staff.map(function (sf) { return sf.id; });
+    var classes = D.classes.filter(function (c) { return ids.indexOf(c.teacher) >= 0; });
+    var subs = {}, fgs = {};
+    classes.forEach(function (c) { subs[c.subject] = (subs[c.subject] || 0) + 1; if (c.formGroup) fgs[c.formGroup] = 1; });
+    var students = 0;
+    Object.keys(fgs).forEach(function (f) { students += studentsIn(f).length; });
+    var sum = 0, n = 0;
+    classes.forEach(function (c) {
+      studentsIn(c.formGroup).forEach(function (st) {
+        var m = (marksFor(st.id) || {})[c.subject];
+        if (m && Number(m.term2) > 0) { sum += Number(m.term2); n++; }
+      });
+    });
+    return { classes: classes, subjects: Object.keys(subs), students: students, avg: n ? Math.round(sum / n) : null, marks: n, fgs: Object.keys(fgs) };
+  }
+  function deptCard(d) {
+    var info = deptInfo(d);
+    return '<a class="dept-card" href="#/departments/' + d.key + '">' +
+      '<div class="dept-head"><strong>' + esc(nm(d.name)) + "</strong>" +
+      '<span class="muted small">' + d.staff.length + " " + L("staff", "موظف") + "</span></div>" +
+      '<div class="dept-chips">' + (info.subjects.length ? info.subjects.map(function (s) {
+        return '<span class="chip chip-quiet">' + esc(nm(subjectById(s) || { en: s, ar: s })) + "</span>";
+      }).join("") : '<span class="muted small">' + L("No subjects yet", "مفيش مواد") + "</span>") + "</div>" +
+      '<div class="dept-stats"><span><b>' + info.classes.length + "</b> " + L("classes", "حصة") + "</span>" +
+      "<span><b>" + info.students + "</b> " + L("students", "طالب") + "</span>" +
+      "<span><b>" + (info.avg === null ? "-" : info.avg) + "</b> " + L("avg result", "متوسط") + "</span></div></a>";
+  }
+  function departmentsScreen(key) {
+    var list = deptList();
+    if (key) {
+      var d = list.filter(function (x) { return x.key === key; })[0];
+      if (!d) return '<div class="page"><p class="empty">' + L("Department not found.", "القسم مش موجود.") + "</p></div>";
+      var info = deptInfo(d);
+      var staffRows = d.staff.map(function (sf) {
+        return '<div class="row plain"><span class="avatar">' + initials(sf) + "</span>" +
+          '<span class="row-main"><strong>' + esc(personName(sf)) + "</strong>" +
+          '<span class="muted small">' + esc(nm(sf.job)) + (sf.email ? " · " + esc(sf.email) : "") + "</span></span>" +
+          '<span class="chip chip-quiet">' + esc(sf.role || "") + "</span></div>";
+      }).join("");
+      var classRows = info.classes.map(function (c) {
+        var sts = studentsIn(c.formGroup);
+        var sum = 0, n = 0;
+        sts.forEach(function (st) {
+          var m = (marksFor(st.id) || {})[c.subject];
+          if (m && Number(m.term2) > 0) { sum += Number(m.term2); n++; }
+        });
+        var avg = n ? Math.round(sum / n) : "-";
+        return '<tr><td>' + esc(nm(subjectById(c.subject) || { en: c.subject, ar: c.subject })) + "</td>" +
+          "<td>" + esc(nm(fgById(c.formGroup) || { en: c.formGroup, ar: c.formGroup })) + "</td>" +
+          "<td>" + esc(personName(staffById(c.teacher)) || "-") + "</td>" +
+          "<td>" + sts.length + "</td><td>" + avg + "</td></tr>";
+      }).join("");
+      return '<div class="page"><a class="back" href="#/departments">' + icon("chevron", "back-ic") + L("Departments", "الأقسام") + "</a>" +
+        '<section class="card"><h2>' + esc(nm(d.name)) + "</h2>" +
+        '<p class="muted small">' + d.staff.length + " " + L("staff", "موظف") + " · " + info.classes.length + " " + L("classes", "حصة") +
+        " · " + info.students + " " + L("students", "طالب") + " · " + L("average result", "متوسط النتائج") + " " + (info.avg === null ? "-" : info.avg) + "</p></section>" +
+        '<h3 class="sub-label">' + L("Staff", "الموظفين") + "</h3>" +
+        '<div class="list">' + staffRows + "</div>" +
+        '<h3 class="sub-label">' + L("Classes and results", "الحصص والنتائج") + "</h3>" +
+        '<section class="card"><table class="marks"><thead><tr><th>' + L("Subject", "المادة") + "</th><th>" + L("Class", "الفصل") +
+        "</th><th>" + L("Teacher", "المدرس") + "</th><th>" + L("Students", "طلبة") + "</th><th>" + L("Avg term 2", "متوسط الترم 2") +
+        "</th></tr></thead><tbody>" + (classRows || '<tr><td colspan="5" class="muted">' + L("No classes yet.", "مفيش حصص.") + "</td></tr>") + "</tbody></table></section></div>";
+    }
+    return '<div class="page"><div class="count muted small">' + list.length + " " + L("departments", "قسم") + "</div>" +
+      '<div class="dept-grid">' + list.map(deptCard).join("") + "</div></div>";
   }
 
   /* ---------- users & accounts ---------- */
@@ -2105,6 +2196,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "class") inner = classScreen(r.id);
     else if (r.path === "timetable") inner = timetableScreen();
     else if (r.path === "staff") inner = staffScreen();
+    else if (r.path === "departments") inner = departmentsScreen(r.id);
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
     else if (r.path === "settings" || r.path === "schooladmin" || r.path === "system") inner = settingsScreen();
     else if (r.path === "attendance") inner = attendanceScreen();
