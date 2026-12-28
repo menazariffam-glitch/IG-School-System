@@ -781,7 +781,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       descAr: "رسائل لمجموعات من الموظفين والطلبة وأولياء الأمور.", built: true },
     { id: "finance", group: "other", en: "Finance", ar: "المالية", icon: "wallet",
       descEn: "Fees, invoices, receipts, payments and expenses.",
-      descAr: "المصاريف والفواتير والإيصالات والمدفوعات." },
+      descAr: "المصاريف والفواتير والإيصالات والمدفوعات." , built: true},
 
     { id: "schooladmin", group: "admin", en: "School admin", ar: "إدارة المدرسة", icon: "building",
       descEn: "School years, year groups, form groups, houses, terms and school days.",
@@ -953,7 +953,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         if (m.group !== g.id) return false;
         if (m.adminOnly && session.role !== "admin") return false;
         if (session.role === "student" || session.role === "parent") {
-          return ["timetable", "messenger", "attendance", "markbook", "planner", "crowd", "rubrics", "formal", "behaviour", "library", "needs", "resources", "activities"].indexOf(m.id) >= 0;
+          return ["timetable", "messenger", "attendance", "markbook", "planner", "crowd", "rubrics", "formal", "behaviour", "library", "needs", "resources", "activities", "finance"].indexOf(m.id) >= 0;
         }
         return true;
       });
@@ -2252,6 +2252,202 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       }).catch(function () { if (err) err.textContent = L("Could not send.", "مش قادر يبعت."); });
   }
 
+  /* ---------- finance ---------- */
+  var FEE_METHODS = [["cash", "Cash", "كاش"], ["card", "Card", "فيزا"], ["wallet", "Wallet", "محفظة"], ["transfer", "Transfer", "تحويل"]];
+  function feeList() { return (D.fees || []).slice().sort(function (x, y) { return x.due < y.due ? -1 : 1; }); }
+  function feeApplies(f, s) {
+    if (!s) return false;
+    if (f.audience === "student") return String(f.audienceId) === String(s.id);
+    if (f.audience === "fg") return String(f.audienceId) === String(s.formGroup);
+    return true;
+  }
+  function feeStudents(f) { return D.students.filter(function (s) { return feeApplies(f, s); }); }
+  function feePaid(fid, sid) {
+    var t = 0;
+    (D.payments || []).forEach(function (p) { if (String(p.feeId) === String(fid) && String(p.studentId) === String(sid)) t += Number(p.amount) || 0; });
+    return t;
+  }
+  function studentFees(sid) {
+    var s = studentById(sid);
+    return feeList().filter(function (f) { return feeApplies(f, s); });
+  }
+  function studentBalance(sid) {
+    var due = 0, paid = 0;
+    studentFees(sid).forEach(function (f) {
+      due += Number(f.amount) || 0;
+      paid += feePaid(f.id, sid);
+    });
+    return { due: due, paid: paid, balance: due - paid };
+  }
+  function money(n) { return (Number(n) || 0).toLocaleString("en-US"); }
+  function feeTotals() {
+    var billed = 0, collected = 0;
+    feeList().forEach(function (f) {
+      feeStudents(f).forEach(function (s) {
+        billed += Number(f.amount) || 0;
+        collected += feePaid(f.id, s.id);
+      });
+    });
+    return { billed: billed, collected: collected, outstanding: billed - collected };
+  }
+  function openReceipt(pid) {
+    var p = (D.payments || []).filter(function (x) { return x.id === pid; })[0];
+    if (!p) return;
+    var st = studentById(p.studentId), fee = feeList().filter(function (f) { return f.id === p.feeId; })[0];
+    var mth = FEE_METHODS.filter(function (m) { return m[0] === p.method; })[0];
+    var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + L("Receipt", "إيصال") + " " + esc(p.receipt || "") + '</title><style>' +
+      "@page{size:A5;margin:12mm}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a;margin:0}" +
+      ".wrap{max-width:150mm;margin:0 auto}.top{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0f766e;padding-bottom:8px}" +
+      ".logo{width:44px;height:44px;border-radius:10px;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}" +
+      "h1{font-size:17px;margin:0}.muted{color:#64748b;font-size:11px}.row{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #e2e8f0;font-size:13px}" +
+      ".big{font-size:20px;font-weight:800;color:#0f766e}.sign{margin-top:28px;display:flex;justify-content:space-between;font-size:11px;color:#475569}" +
+      ".sign div{border-top:1px solid #94a3b8;padding-top:6px;width:45%;text-align:center}</style></head><body><div class=\"wrap\">" +
+      '<div class="top"><div><h1>' + esc(L(D.school.nameEn, D.school.nameAr)) + "</h1><div class=\"muted\">" + esc(L("Fee receipt", "إيصال سداد رسوم")) + "</div></div><div class=\"logo\">IG</div></div>" +
+      '<div class="row"><span>' + L("Receipt no.", "رقم الإيصال") + "</span><strong>" + esc(p.receipt || p.id) + "</strong></div>" +
+      '<div class="row"><span>' + L("Date", "التاريخ") + "</span><strong>" + esc(p.date) + "</strong></div>" +
+      '<div class="row"><span>' + L("Student", "الطالب") + "</span><strong>" + esc(st ? personName(st) : p.studentId) + "</strong></div>" +
+      '<div class="row"><span>' + L("Fee", "الرسم") + "</span><strong>" + esc(fee ? fee.name : "") + "</strong></div>" +
+      '<div class="row"><span>' + L("Method", "طريقة الدفع") + "</span><strong>" + esc(mth ? (lang === "ar" ? mth[2] : mth[1]) : p.method) + "</strong></div>" +
+      '<div class="row"><span>' + L("Amount paid", "المبلغ المدفوع") + '</span><span class="big">' + money(p.amount) + " " + L("EGP", "ج.م") + "</span></div>" +
+      '<div class="sign"><div>' + L("Parent / guardian", "ولي الأمر") + "</div><div>" + L("School stamp", "ختم المدرسة") + "</div></div>" +
+      "</div><script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>";
+    var w = window.open("", "_blank");
+    if (w) { w.document.open(); w.document.write(html); w.document.close(); }
+  }
+  function financeScreen(id) {
+    var pupil = isPupilRole();
+    var me = pupil ? studentById(session.personId) : null;
+    if (pupil) {
+      var bal = studentBalance(me.id);
+      var rows = studentFees(me.id).map(function (f) {
+        var paid = feePaid(f.id, me.id);
+        var left = (Number(f.amount) || 0) - paid;
+        return '<div class="row plain"><span class="row-main"><strong>' + esc(f.name) + "</strong>" +
+          '<span class="muted small">' + esc(f.term || "") + " · " + L("due", "الاستحقاق") + " " + esc(f.due || "") + "</span></span>" +
+          '<span class="chip ' + (left > 0 ? "" : "chip-brand") + '">' + (left > 0 ? money(left) + " " + L("due", "مستحق") : L("Paid", "مسدد")) + "</span></div>";
+      }).join("");
+      var pays = (D.payments || []).filter(function (p) { return String(p.studentId) === String(me.id); }).map(function (p) {
+        return '<div class="row plain"><span class="row-main"><strong>' + money(p.amount) + " " + L("EGP", "ج.م") + "</strong>" +
+          '<span class="muted small">' + esc(p.date) + " · " + esc(p.receipt || "") + "</span></span>" +
+          '<button class="btn ghost sm" data-fee-rcpt="' + p.id + '">' + L("Receipt", "إيصال") + "</button></div>";
+      }).join("");
+      return '<div class="page"><section class="card"><h2>' + L("Fees", "الرسوم") + "</h2>" +
+        '<div class="summary"><div class="card"><div class="k">' + L("Billed", "المطلوب") + '</div><div class="v">' + money(bal.due) + '</div></div>' +
+        '<div class="card"><div class="k">' + L("Paid", "المدفوع") + '</div><div class="v">' + money(bal.paid) + '</div></div>' +
+        '<div class="card"><div class="k">' + L("Balance", "الباقي") + '</div><div class="v">' + money(bal.balance) + "</div></div></div></section>" +
+        '<h3 class="sub-label">' + L("Your fees", "رسومك") + "</h3>" +
+        '<div class="list">' + (rows || '<p class="foot-note">' + L("No fees yet.", "مفيش رسوم لسه.") + "</p>") + "</div>" +
+        '<h3 class="sub-label">' + L("Payments", "المدفوعات") + "</h3>" +
+        '<div class="list">' + (pays || '<p class="foot-note">' + L("No payments yet.", "مفيش مدفوعات لسه.") + "</p>") + "</div></div>";
+    }
+    if (id) {
+      var f = feeList().filter(function (x) { return x.id === id; })[0];
+      if (!f) return '<div class="page"><p class="empty">' + L("Fee not found.", "الرسم مش موجود.") + "</p></div>";
+      var kids = feeStudents(f);
+      var rows2 = kids.map(function (k) {
+        var paid = feePaid(f.id, k.id), left = (Number(f.amount) || 0) - paid;
+        return '<div class="row plain"><span class="avatar sm">' + initials(k) + "</span>" +
+          '<span class="row-main"><strong>' + esc(personName(k)) + "</strong>" +
+          '<span class="muted small">' + L("paid", "مدفوع") + " " + money(paid) + " / " + money(f.amount) + "</span></span>" +
+          '<span class="chip ' + (left > 0 ? "" : "chip-brand") + '">' + (left > 0 ? money(left) : L("Paid", "مسدد")) + "</span></div>";
+      }).join("");
+      var pays2 = (D.payments || []).filter(function (p) { return String(p.feeId) === String(f.id); })
+        .sort(function (x, y) { return x.date < y.date ? 1 : -1; })
+        .map(function (p) {
+          var st = studentById(p.studentId);
+          return '<div class="row plain"><span class="row-main"><strong>' + esc(st ? personName(st) : p.studentId) + "</strong>" +
+            '<span class="muted small">' + esc(p.date) + " · " + esc(p.method) + " · " + esc(p.receipt || "") + "</span></span>" +
+            '<span class="chip chip-brand">' + money(p.amount) + "</span>" +
+            '<button class="btn ghost sm" data-fee-rcpt="' + p.id + '">' + L("Receipt", "إيصال") + "</button>" +
+            '<button class="btn ghost sm" data-pay-del="' + p.id + '">' + L("Delete", "حذف") + "</button></div>";
+        }).join("");
+      var form = '<section class="card"><h3 class="sub-label">' + L("Record a payment", "تسجيل دفعة") + "</h3>" +
+        '<form class="user-form" data-form="payment" data-fee="' + f.id + '"><div class="uf-grid">' +
+        '<label>' + L("Student", "الطالب") + '<select class="select" data-pay-f="studentId">' + kids.map(function (k) {
+          var left = (Number(f.amount) || 0) - feePaid(f.id, k.id);
+          return '<option value="' + k.id + '">' + esc(personName(k)) + " · " + L("due", "مستحق") + " " + money(left) + "</option>";
+        }).join("") + "</select></label>" +
+        '<label>' + L("Amount", "المبلغ") + '<input data-pay-f="amount" type="number" min="1" value="' + (Number(f.amount) || 0) + '"></label>' +
+        '<label>' + L("Method", "طريقة الدفع") + '<select class="select" data-pay-f="method">' + FEE_METHODS.map(function (m) {
+          return '<option value="' + m[0] + '">' + L(m[1], m[2]) + "</option>";
+        }).join("") + "</select></label>" +
+        '<label>' + L("Date", "التاريخ") + '<input data-pay-f="date" type="date" value="' + todayISO() + '"></label></div>' +
+        '<p class="form-err" id="payErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Save payment", "حفظ الدفعة") + "</button></div></form></section>";
+      return '<div class="page"><a class="back" href="#/finance">' + icon("chevron", "back-ic") + L("Finance", "المالية") + "</a>" +
+        '<section class="card"><h2>' + esc(f.name) + "</h2><p class=\"muted small\">" + esc(f.type || "") + " · " + money(f.amount) + " " + L("EGP", "ج.م") +
+        " · " + L("due", "الاستحقاق") + " " + esc(f.due || "") + " · " + kids.length + " " + L("students", "طالب") + "</p>" +
+        '<div class="tools"><button class="btn ghost sm" data-fee-del="' + f.id + '">' + L("Delete fee", "حذف الرسم") + "</button></div></section>" +
+        '<h3 class="sub-label">' + L("Students", "الطلبة") + "</h3>" +
+        '<div class="list">' + (rows2 || '<p class="foot-note">' + L("No students in this fee.", "مفيش طلبة على الرسم ده.") + "</p>") + "</div>" +
+        form +
+        '<h3 class="sub-label">' + L("Payments", "المدفوعات") + "</h3>" +
+        '<div class="list">' + (pays2 || '<p class="foot-note">' + L("No payments yet.", "مفيش مدفوعات لسه.") + "</p>") + "</div></div>";
+    }
+    var tot = feeTotals();
+    var cards = feeList().map(function (f) {
+      var kids = feeStudents(f), coll = 0;
+      kids.forEach(function (k) { coll += feePaid(f.id, k.id); });
+      return '<a class="dept-card" href="#/finance/' + f.id + '"><div class="dept-head"><strong>' + esc(f.name) + "</strong>" +
+        '<span class="muted small">' + esc(f.due || "") + "</span></div>" +
+        '<div class="dept-chips"><span class="chip chip-quiet">' + esc(f.type || "") + "</span><span class=\"chip chip-quiet\">" + kids.length + " " + L("students", "طالب") + "</span></div>" +
+        '<div class="dept-stats"><span><b>' + money(f.amount) + "</b> " + L("each", "للفرد") + "</span><span><b>" + money(coll) + "</b> " + L("collected", "محصّل") + "</span></div></a>";
+    }).join("");
+    var owing = D.students.map(function (s) { var b = studentBalance(s.id); return { s: s, b: b }; })
+      .filter(function (x) { return x.b.balance > 0; })
+      .sort(function (x, y) { return y.b.balance - x.b.balance; })
+      .slice(0, 8)
+      .map(function (x) {
+        return '<a class="row" href="#/student/' + x.s.id + '"><span class="avatar sm">' + initials(x.s) + "</span>" +
+          '<span class="row-main"><strong>' + esc(personName(x.s)) + "</strong>" +
+          '<span class="muted small">' + esc(nm(fgById(x.s.formGroup) || { en: "", ar: "" })) + " · " + L("paid", "مدفوع") + " " + money(x.b.paid) + "</span></span>" +
+          '<span class="chip">' + money(x.b.balance) + "</span></a>";
+      }).join("");
+    var form2 = '<section class="card"><h3 class="sub-label">' + L("New fee", "رسم جديد") + "</h3>" +
+      '<form class="user-form" data-form="fee"><div class="uf-grid">' +
+      '<label>' + L("Name", "الاسم") + '<input data-fee-f="name" placeholder="' + esc(L("Term 2 tuition", "مصروفات الترم الثاني")) + '"></label>' +
+      '<label>' + L("Type", "النوع") + '<select class="select" data-fee-f="type"><option value="tuition">' + L("Tuition", "دراسية") + '</option><option value="bus">' + L("Bus", "باص") + '</option><option value="activities">' + L("Activities", "أنشطة") + '</option><option value="exam">' + L("Exam entries", "رسوم امتحانات") + '</option><option value="other">' + L("Other", "أخرى") + "</option></select></label>" +
+      '<label>' + L("Amount (EGP)", "المبلغ (ج.م)") + '<input data-fee-f="amount" type="number" min="1" value="1000"></label>' +
+      '<label>' + L("Due date", "تاريخ الاستحقاق") + '<input data-fee-f="due" type="date" value="' + todayISO() + '"></label>' +
+      '<label>' + L("Term", "الترم") + '<input data-fee-f="term" value="Term 2"></label>' +
+      '<label>' + L("Applies to", "يُطبّق على") + '<select class="select" data-fee-f="audience"><option value="all">' + L("All students", "كل الطلبة") + '</option>' +
+      D.formGroups.map(function (g) { return '<option value="fg:' + g.id + '">' + esc(nm(g)) + "</option>"; }).join("") + "</select></label></div>" +
+      '<p class="form-err" id="feeErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Create fee", "إنشاء الرسم") + "</button></div></form></section>";
+    return '<div class="page"><section class="card"><h2>' + L("Finance", "المالية") + "</h2>" +
+      '<div class="summary"><div class="card"><div class="k">' + L("Billed", "المطلوب") + '</div><div class="v">' + money(tot.billed) + '</div></div>' +
+      '<div class="card"><div class="k">' + L("Collected", "المحصّل") + '</div><div class="v">' + money(tot.collected) + '</div></div>' +
+      '<div class="card"><div class="k">' + L("Outstanding", "المتأخر") + '</div><div class="v">' + money(tot.outstanding) + "</div></div></div></section>" +
+      (cards ? '<div class="dept-grid">' + cards + "</div>" : '<p class="foot-note">' + L("No fees yet.", "مفيش رسوم لسه.") + "</p>") +
+      '<h3 class="sub-label">' + L("Chasing list", "قائمة المتأخرات") + "</h3>" +
+      '<div class="list">' + (owing || '<p class="foot-note">' + L("Nothing outstanding.", "مفيش متأخرات.") + "</p>") + "</div>" +
+      form2 + "</div>";
+  }
+  function saveFee(form) {
+    var v = function (k) { var el = form.querySelector("[data-fee-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("feeErr");
+    if (!String(v("name")).trim()) { if (err) err.textContent = L("Name is required.", "الاسم مطلوب."); return; }
+    var aud = String(v("audience") || "all");
+    var audType = aud === "all" ? "all" : "fg";
+    var audId = aud === "all" ? "" : aud.split(":")[1];
+    apiPost({ action: "feeSave", name: v("name"), type: v("type"), amount: Number(v("amount")) || 0, due: v("due"), term: v("term"), audience: audType, audienceId: audId })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["fees"], function () { toast(L("Fee created.", "الرسم اتعمل.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+  function savePayment(form) {
+    var feeId = form.getAttribute("data-fee");
+    var v = function (k) { var el = form.querySelector("[data-pay-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("payErr");
+    var amt = Number(v("amount")) || 0;
+    if (amt <= 0) { if (err) err.textContent = L("Enter an amount.", "اكتب المبلغ."); return; }
+    if (err) err.textContent = L("Saving...", "بيتحفظ...");
+    apiPost({ action: "paymentSave", feeId: feeId, studentId: v("studentId"), amount: amt, method: v("method"), date: v("date") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["payments"], function () { toast(L("Payment saved.", "الدفعة اتحفظت.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+
   /* ---------- users & accounts ---------- */
   function fmtLogin(v) {
     var s0 = String(v || "");
@@ -2653,6 +2849,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.activities = (snap.activities || []).map(function (x) { return { id: x.id, name: x.name, day: x.day, time: x.time, room: x.room, capacity: Number(x.capacity) || 0, leader: x.leader, description: x.description }; });
     out.activitySignups = (snap.activitySignups || []).map(function (x) { return { id: x.id, activityId: x.activityId, studentId: x.studentId, when: d2(x.when) }; });
     out.applications = (snap.applications || []).map(function (x) { return { id: x.id, nameEn: x.nameEn, nameAr: x.nameAr, dob: d2(x.dob), guardian: x.guardian, phone: x.phone, email: x.email, yearGroup: x.yearGroup, status: String(x.status || "new"), notes: x.notes, created: d2(x.created) }; });
+    out.fees = (snap.fees || []).map(function (f) { return { id: f.id, name: f.name, type: String(f.type || "tuition"), amount: Number(f.amount) || 0, term: f.term, due: d2(f.due), audience: String(f.audience || "all"), audienceId: f.audienceId }; });
+    out.payments = (snap.payments || []).map(function (p) { return { id: p.id, feeId: p.feeId, studentId: p.studentId, amount: Number(p.amount) || 0, method: String(p.method || "cash"), date: d2(p.date), receipt: p.receipt, note: p.note }; });
     out.accounts = (snap.users || []).map(function (u) {
       return { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr }, email: u.email || '', status: u.status || 'active', lastLogin: fmtLogin(u.lastLogin) };
     });
@@ -3025,6 +3223,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "resources") inner = resourcesScreen();
     else if (r.path === "activities") inner = activitiesScreen(r.id);
     else if (r.path === "apply") inner = applyScreen();
+    else if (r.path === "finance") inner = financeScreen(r.id);
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
     else if (r.path === "settings" || r.path === "schooladmin" || r.path === "system") inner = settingsScreen();
     else if (r.path === "attendance") inner = attendanceScreen();
@@ -3041,7 +3240,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-fee-del],[data-pay-del],[data-fee-rcpt]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -3056,6 +3255,16 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       Array.prototype.forEach.call(el.parentNode.querySelectorAll(".rub-btn"), function (b) { b.classList.remove("is-on"); });
       el.classList.add("is-on");
       apiPost({ action: "rubricScore", rubricId: parts[0], studentId: parts[1], criterion: Number(parts[2]), level: Number(parts[3]) });
+      return;
+    }
+    if (el.hasAttribute("data-fee-rcpt")) { openReceipt(el.getAttribute("data-fee-rcpt")); return; }
+    if (el.hasAttribute("data-pay-del")) {
+      apiPost({ action: "paymentDelete", id: el.getAttribute("data-pay-del") }).then(function () { refreshSimple(["payments"]); });
+      return;
+    }
+    if (el.hasAttribute("data-fee-del")) {
+      if (!window.confirm(L("Delete this fee and its payments?", "تحذف الرسم ومدفوعاته؟"))) return;
+      apiPost({ action: "feeDelete", id: el.getAttribute("data-fee-del") }).then(function () { refreshSimple(["fees", "payments"]); go("#/finance"); });
       return;
     }
     if (el.hasAttribute("data-res-del")) {
@@ -3266,6 +3475,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       });
       return;
     }
+    var feef = e.target.closest('[data-form="fee"]');
+    if (feef) { e.preventDefault(); saveFee(feef); return; }
+    var payf = e.target.closest('[data-form="payment"]');
+    if (payf) { e.preventDefault(); savePayment(payf); return; }
     var resf = e.target.closest('[data-form="resource"]');
     if (resf) { e.preventDefault(); saveResource(resf); return; }
     var actf = e.target.closest('[data-form="activity"]');
