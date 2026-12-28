@@ -759,7 +759,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     { id: "tracking", group: "assess", en: "Tracking", ar: "المتابعة", icon: "trend", built: true,
       descEn: "Graphs of progress by student, class or cohort.",
       descAr: "رسوم بيانية للتقدم حسب الطالب أو الفصل أو الدفعة." },
-    { id: "formal", group: "assess", en: "Formal assessment", ar: "الامتحانات", icon: "file",
+    { id: "formal", group: "assess", en: "Formal assessment", ar: "الامتحانات", icon: "file", built: true,
       descEn: "Internal and external assessments with value-added scores.",
       descAr: "امتحانات داخلية وخارجية مع حساب القيمة المضافة." },
     { id: "crowd", group: "assess", en: "Crowd assessment", ar: "تقييم جماعي", icon: "users",
@@ -1572,6 +1572,92 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<section class="card"><div class="trk-days">' + (days || '<span class="muted small">' + L("No records.", "مفيش سجلات.") + "</span>") + "</div></section></div>";
   }
 
+  /* ---------- formal assessment ---------- */
+  function assessList() { return (D.assessments || []).slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }); }
+  function assessMarksFor(aid) {
+    var out = {};
+    (D.assessmentMarks || []).forEach(function (m) { if (String(m.assessmentId) === String(aid)) out[m.studentId] = Number(m.mark); });
+    return out;
+  }
+  function assessStats(a) {
+    var mk = assessMarksFor(a.id);
+    var cls = classById(a.classId);
+    var kids = studentsIn(cls ? cls.formGroup : null);
+    var vals = [], sum = 0;
+    kids.forEach(function (k) { if (mk[k.id] !== undefined && !isNaN(mk[k.id])) { vals.push({ id: k.id, name: personName(k), mark: mk[k.id] }); sum += mk[k.id]; } });
+    vals.sort(function (x, y) { return y.mark - x.mark; });
+    var outOf = Number(a.outOf) || 100;
+    return { vals: vals, avg: vals.length ? Math.round((sum / vals.length / outOf) * 100) : null, top: vals[0] || null, n: vals.length };
+  }
+  function formalScreen(id) {
+    var classes = myClassList();
+    if (!ui.faClass || !classes.some(function (c) { return c.id === ui.faClass; })) ui.faClass = classes[0] ? classes[0].id : null;
+    if (id) {
+      var a = assessList().filter(function (x) { return x.id === id; })[0];
+      if (!a) return '<div class="page"><p class="empty">' + L("Assessment not found.", "التقييم مش موجود.") + "</p></div>";
+      var cls = classById(a.classId), kids = studentsIn(cls ? cls.formGroup : null), mk = assessMarksFor(a.id), st = assessStats(a);
+      var rows = kids.map(function (k) {
+        var v = mk[k.id];
+        return '<div class="row plain"><span class="avatar sm">' + initials(k) + "</span>" +
+          '<span class="row-main"><strong>' + esc(personName(k)) + "</strong></span>" +
+          '<input class="fa-mark" type="number" min="0" max="' + (Number(a.outOf) || 100) + '" value="' + (v === undefined ? "" : v) + '" data-fa-mark="' + a.id + ':' + k.id + '"></div>';
+      }).join("");
+      return '<div class="page"><a class="back" href="#/formal">' + icon("chevron", "back-ic") + L("Formal assessment", "الامتحانات") + "</a>" +
+        '<section class="card"><h2>' + esc(a.name) + '</h2><p class="muted small">' + esc(nm(subjectById((cls || {}).subject) || { en: "", ar: "" })) + " · " +
+        esc(nm(fgById((cls || {}).formGroup) || { en: "", ar: "" })) + " · " + esc(a.date) + " · " + (a.type === "external" ? L("External", "خارجي") : L("Internal", "داخلي")) +
+        " · " + L("out of", "من") + " " + (Number(a.outOf) || 100) + "</p>" +
+        '<div class="summary"><div class="card"><div class="k">' + L("Entered", "مسجل") + '</div><div class="v">' + st.n + "/" + kids.length + '</div></div>' +
+        '<div class="card"><div class="k">' + L("Average", "المتوسط") + '</div><div class="v">' + (st.avg === null ? "-" : st.avg + "%") + '</div></div>' +
+        '<div class="card"><div class="k">' + L("Top", "الأعلى") + '</div><div class="v">' + (st.top ? st.top.mark : "-") + ' <small>' + esc(st.top ? st.top.name : "") + "</small></div></div></div>" +
+        '<div class="tools"><button class="btn ghost sm" data-fa-del="' + a.id + '">' + L("Delete assessment", "حذف التقييم") + "</button></div></section>" +
+        '<h3 class="sub-label">' + L("Marks", "الدرجات") + "</h3>" +
+        '<div class="list">' + (rows || '<p class="muted small">' + L("No students.", "مفيش طلبة.") + "</p>") + "</div></div>";
+    }
+    var list = assessList().filter(function (x) { return x.classId === ui.faClass; });
+    var rowsL = list.map(function (a) {
+      var st = assessStats(a);
+      return '<a class="dept-card" href="#/formal/' + a.id + '"><div class="dept-head"><strong>' + esc(a.name) + "</strong>" +
+        '<span class="muted small">' + esc(a.date) + "</span></div>" +
+        '<div class="dept-chips"><span class="chip chip-quiet">' + (a.type === "external" ? L("External", "خارجي") : L("Internal", "داخلي")) + "</span>" +
+        '<span class="chip chip-quiet">' + L("out of", "من") + " " + (Number(a.outOf) || 100) + "</span></div>" +
+        '<div class="dept-stats"><span><b>' + st.n + "</b> " + L("marked", "مسجل") + "</span><span><b>" + (st.avg === null ? "-" : st.avg + "%") + "</b> " + L("average", "متوسط") + "</span></div></a>";
+    }).join("");
+    var clsSel = '<select class="select wide" data-fa-class>' + classes.map(function (c) {
+      return '<option value="' + c.id + '"' + (c.id === ui.faClass ? " selected" : "") + ">" + esc(nm(subjectById(c.subject) || { en: c.subject, ar: c.subject })) + " · " + esc(nm(fgById(c.formGroup) || { en: "", ar: "" })) + "</option>";
+    }).join("") + "</select>";
+    var form = '<section class="card"><h3 class="sub-label">' + L("New assessment", "تقييم جديد") + "</h3>" +
+      '<form class="user-form" data-form="assess"><div class="uf-grid">' +
+      '<label>' + L("Name", "الاسم") + '<input data-fa="name" placeholder="' + esc(L("Mid-term exam", "امتحان منتصف الترم")) + '"></label>' +
+      '<label>' + L("Date", "التاريخ") + '<input data-fa="date" type="date" value="' + todayISO() + '"></label>' +
+      '<label>' + L("Type", "النوع") + '<select class="select" data-fa="type"><option value="internal">' + L("Internal", "داخلي") + '</option><option value="external">' + L("External", "خارجي") + "</option></select></label>" +
+      '<label>' + L("Out of", "من") + '<input data-fa="outOf" type="number" min="1" max="1000" value="100"></label>' +
+      '</div><p class="form-err" id="faErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Create", "إنشاء") + "</button></div></form></section>";
+    return '<div class="page"><div class="tools">' + clsSel + "</div>" +
+      (rowsL ? '<div class="dept-grid">' + rowsL + "</div>" : '<p class="foot-note">' + L("No assessments for this class yet.", "مفيش تقييمات للفصل ده لسه.") + "</p>") +
+      form + "</div>";
+  }
+  function saveAssess(form) {
+    var v = function (k) { var el = form.querySelector("[data-fa=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("faErr");
+    var name = (v("name") || "").trim();
+    if (!name) { if (err) err.textContent = L("Name is required.", "الاسم مطلوب."); return; }
+    if (!ui.faClass) { if (err) err.textContent = L("Pick a class first.", "اختار فصل الأول."); return; }
+    if (err) err.textContent = L("Saving...", "بيتحفظ...");
+    apiPost({ action: "assessSave", classId: ui.faClass, name: name, date: v("date") || todayISO(), type: v("type") || "internal", outOf: Number(v("outOf")) || 100 })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshAssess(function () { toast(L("Assessment created.", "التقييم اتعمل.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+  function refreshAssess(cb) {
+    apiGet().then(function (snap) {
+      D.assessments = (snap.assessments || []).map(function (a) { return { id: a.id, classId: a.classId, name: a.name, date: d2(a.date), type: a.type, outOf: Number(a.outOf) || 100 }; });
+      D.assessmentMarks = (snap.assessmentMarks || []).map(function (m) { return { assessmentId: m.assessmentId, studentId: m.studentId, mark: Number(m.mark) }; });
+      if (cb) cb();
+      render();
+    }).catch(function () { render(); });
+  }
+
   /* ---------- users & accounts ---------- */
   function fmtLogin(v) {
     var s0 = String(v || "");
@@ -1958,6 +2044,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.marks = mk;
     out.plans = (snap.plans || []).map(function (p) { return { id: p.id, classId: p.classId, date: d2(p.date), title: p.title, notes: p.notes, homework: p.homework, by: p.by }; });
     out.messages = (snap.messages || []).map(function (m) { return { id: m.id, audience: m.audience, text: m.text, by: m.by, when: d2(m.when) }; });
+    out.assessments = (snap.assessments || []).map(function (a) { return { id: a.id, classId: a.classId, name: a.name, date: d2(a.date), type: a.type, outOf: Number(a.outOf) || 100 }; });
+    out.assessmentMarks = (snap.assessmentMarks || []).map(function (m) { return { assessmentId: m.assessmentId, studentId: m.studentId, mark: Number(m.mark) }; });
     out.accounts = (snap.users || []).map(function (u) {
       return { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr }, email: u.email || '', status: u.status || 'active', lastLogin: fmtLogin(u.lastLogin) };
     });
@@ -2321,6 +2409,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "staff") inner = staffScreen();
     else if (r.path === "departments") inner = departmentsScreen(r.id);
     else if (r.path === "tracking") inner = trackingScreen();
+    else if (r.path === "formal") inner = formalScreen(r.id);
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
     else if (r.path === "settings" || r.path === "schooladmin" || r.path === "system") inner = settingsScreen();
     else if (r.path === "attendance") inner = attendanceScreen();
@@ -2347,6 +2436,12 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (el.hasAttribute("data-rpt")) { ui.rptType = el.getAttribute("data-rpt"); render(); return; }
     if (a === "rpt-pdf") { printReport(); return; }
     if (a === "rpt-xls") { exportExcel(); return; }
+    if (el.hasAttribute("data-fa-del")) {
+      var did = el.getAttribute("data-fa-del");
+      if (!window.confirm(L("Delete this assessment and its marks?", "تحذف التقييم ودرجاته؟"))) return;
+      apiPost({ action: "assessDelete", id: did }).then(function () { refreshAssess(); go("#/formal"); });
+      return;
+    }
     if (el.hasAttribute("data-track")) { ui.trackMode = el.getAttribute("data-track"); render(); return; }
     if (a === "user-new") { ui.userPw = null; ui.userEdit = { id: "", role: "teacher", nameEn: "", nameAr: "", username: "", email: "", personId: "" }; render(); return; }
     if (a === "user-cancel") { ui.userEdit = null; ui.userPw = null; render(); return; }
@@ -2487,6 +2582,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       });
       return;
     }
+    var af = e.target.closest('[data-form="assess"]');
+    if (af) { e.preventDefault(); saveAssess(af); return; }
     var uf = e.target.closest('[data-form="user"]');
     if (uf) { e.preventDefault(); saveUser(uf); return; }
     var pf = e.target.closest('[data-form="userpw"]');
@@ -3040,6 +3137,14 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (t2.hasAttribute && t2.hasAttribute("data-rpt-student")) { ui.rptStudent = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-track-fg")) { ui.trackFg = t2.value; ui.trackStudent = null; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-track-student")) { ui.trackStudent = t2.value; render(); return; }
+    if (t2.hasAttribute && t2.hasAttribute("data-fa-class")) { ui.faClass = t2.value; render(); return; }
+    if (t2.hasAttribute && t2.hasAttribute("data-fa-mark")) {
+      var spec2 = t2.getAttribute("data-fa-mark").split(":");
+      if (t2.value === "") return;
+      var val2 = Math.max(0, Number(t2.value) || 0);
+      apiPost({ action: "assessMark", assessmentId: spec2[0], studentId: spec2[1], mark: val2 });
+      return;
+    }
   });
 
   (function boot() {
