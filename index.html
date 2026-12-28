@@ -2339,6 +2339,26 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   function applicationPrintScreen(id) {
     var a = (D.applications || []).filter(function (x) { return x.id === id; })[0];
     if (!a) return '<div class="page"><p class="empty">' + L("Application not found.", "الطلب مش موجود.") + "</p></div>";
+    var creds = "";
+    if (session && session.role === "admin" && a.studentId) {
+      var info = (ui.admit || {})[a.id];
+      if (!info) {
+        if (!ui.admitPending) {
+          ui.admitPending = a.id;
+          apiPost({ action: "admitInfo", id: a.id }).then(function (res) {
+            ui.admitPending = null;
+            if (res && res.ok && res.result) { ui.admit = ui.admit || {}; ui.admit[a.id] = res.result; render(); }
+          });
+        }
+        creds = '<div class="no-print"><p class="muted small">' + L("Loading the student login…", "بيحمّل بيانات دخول الطالب…") + "</p></div>";
+      } else {
+        creds = '<div class="no-print"><h3 class="sub-label">' + L("Student login", "دخول الطالب") + "</h3>" +
+          '<div class="rcpt-row"><span>' + L("Student ID", "رقم الطالب") + "</span><strong>" + esc(info.studentId) + "</strong></div>" +
+          '<div class="rcpt-row"><span>' + L("Username", "اسم المستخدم") + "</span><strong>" + esc(info.username || "-") + "</strong></div>" +
+          '<div class="rcpt-row"><span>' + L("Password", "كلمة السر") + "</span><strong>" + esc(info.password || "-") + "</strong></div>" +
+          '<div class="tools"><button class="btn ghost sm" data-admit-reset="' + esc(a.id) + "|" + esc(info.studentId) + '">' + L("Set a new password", "كلمة سر جديدة") + "</button></div></div>";
+      }
+    }
     return '<div class="page receipt-page"><div class="no-print tools">' +
       '<button class="btn primary" data-print="1">' + L("Print application", "طباعة الطلب") + "</button>" +
       '<a class="btn ghost" href="#/apply">' + L("Back", "رجوع") + "</a></div>" +
@@ -2354,6 +2374,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<div class="rcpt-row"><span>' + L("Phone", "التليفون") + "</span><strong>" + esc(a.phone || "-") + "</strong></div>" +
       '<div class="rcpt-row"><span>' + L("Email", "الإيميل") + "</span><strong>" + esc(a.email || "-") + "</strong></div>" +
       (a.notes ? '<div class="rcpt-row"><span>' + L("Notes", "ملاحظات") + "</span><strong>" + esc(a.notes) + "</strong></div>" : "") +
+      creds +
       '<div class="rcpt-sign"><div>' + L("Parent / guardian signature", "توقيع ولي الأمر") + "</div><div>" + L("School signature & stamp", "توقيع وختم المدرسة") + "</div></div>" +
       "</section></div>";
   }
@@ -3679,7 +3700,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -3695,6 +3716,18 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       Array.prototype.forEach.call(el.parentNode.querySelectorAll(".rub-btn"), function (b) { b.classList.remove("is-on"); });
       el.classList.add("is-on");
       apiPost({ action: "rubricScore", rubricId: parts[0], studentId: parts[1], criterion: Number(parts[2]), level: Number(parts[3]) });
+      return;
+    }
+    if (el.hasAttribute("data-admit-reset")) {
+      var parts2 = el.getAttribute("data-admit-reset").split("|");
+      apiPost({ action: "admitReset", studentId: parts2[1] }).then(function (res) {
+        if (res && res.ok && res.result) {
+          ui.admit = ui.admit || {};
+          ui.admit[parts2[0]] = { studentId: parts2[1], username: (ui.admit[parts2[0]] || {}).username || "", password: res.result.password };
+          render();
+          toast(L("New password set.", "اتعملت كلمة سر جديدة."));
+        } else { toast(L("Could not set a password.", "مش قادر يعمل كلمة سر.")); }
+      });
       return;
     }
     if (a === "apply-again") { ui.applyDone = 0; render(); return; }
