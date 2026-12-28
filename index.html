@@ -974,6 +974,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<div class="or-sep"><span>' + L("or", "أو") + "</span></div>" +
       '<div class="gsi-host" id="gsiHost"></div>' +
       '<p class="form-err" id="gsiErr"></p>' +
+      '<p class="foot-note" style="text-align:center;margin-top:6px">' +
+      L("Signed in to another school? ", "مسجل على مدرسة تانية؟ ") +
+      '<button class="link-btn" data-action="change-code">' + L("Enter the school code again", "اكتب كود المدرسة تاني") + "</button></p>" +
       '<div class="demo-block"><div class="muted small">' + t("demoAccounts") + "</div>" +
       '<div class="demo-row">' +
       '<button class="btn ghost sm" data-demo="admin">' + t("admin") + "</button>" +
@@ -1621,6 +1624,12 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       return;
     }
     var er = (res && res.error) || "";
+    if (er === "activation") {
+      SCHOOL_CODE = ""; LOCK = null;
+      try { localStorage.removeItem("igs.code"); } catch (e1) {}
+      render();
+      return;
+    }
     var msg = er === "email not registered" ? L("This Google email is not registered in the school. Ask an admin to add it.", "الإيميل ده مش متسجل في المدرسة. اطلب من الإدارة تضيفه.")
       : er === "account not active" ? L("This account is stopped.", "الحساب ده موقوف.")
       : er === "email not verified" ? L("This Google email is not verified.", "الإيميل مش متأكد عند جوجل.")
