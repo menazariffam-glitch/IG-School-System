@@ -802,6 +802,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       descEn: "Share work with a group for peer assessment.",
       descAr: "مشاركة الأعمال مع مجموعة للتقييم المتبادل." },
 
+    { id: "choices", group: "assess", en: "Subject choices", ar: "اختيار المواد", icon: "check", built: true,
+      descEn: "Students pick their subjects; each subject carries its board exam entry and statement.",
+      descAr: "الطلاب يختاروا المواد، وكل مادة لها بيانات امتحان البورد والبيان." },
+
     { id: "messenger", group: "other", en: "Messenger", ar: "الرسائل", icon: "message",
       descEn: "Message groups of staff, students and parents by email, SMS or wall.",
       descAr: "رسائل لمجموعات من الموظفين والطلبة وأولياء الأمور.", built: true },
@@ -953,7 +957,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (r.path === "statement") return L("Subject statement", "بيان المواد");
     var map = { home: "home", students: "students", classes: "classes", timetable: "timetable", staff: "staff", users: "users", settings: "settings" };
     return t(map[r.path] || "home");
   }
@@ -2379,6 +2384,129 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       "</section></div>";
   }
 
+
+  /* ---------- subject choices + exam entries ---------- */
+  var BOARDS = [["Cambridge", "Cambridge", "كامبريدج"], ["Edexcel", "Edexcel", "إدكسيل"], ["Oxford AQA", "Oxford AQA", "أكسفورد AQA"], ["Other", "Other", "أخرى"]];
+  function choiceList() { return D.subjectChoices || []; }
+  function examFor(subjectId) { return (D.examEntries || []).filter(function (e) { return String(e.subjectId) === String(subjectId); })[0]; }
+  function myChoices(sid) { return choiceList().filter(function (c) { return String(c.studentId) === String(sid); }); }
+  function choiceStatusLabel(s) {
+    if (s === "approved") return L("Approved", "مقبول");
+    if (s === "rejected") return L("Rejected", "مرفوض");
+    return L("Pending", "مستني");
+  }
+  function choicesScreen() {
+    var pupil = isPupilRole();
+    var admin = session.role === "admin";
+    var staff = admin || session.role === "teacher";
+    if (pupil) {
+      var me = studentById(session.personId);
+      if (!me) return '<div class="page"><p class="empty">' + L("No student linked to this account.", "مفيش طالب مربوط بالحساب ده.") + "</p></div>";
+      var mine = myChoices(me.id);
+      var taken = mine.map(function (c) { return String(c.subjectId); });
+      var rows = mine.map(function (c) {
+        var sub = subjectById(c.subjectId) || { en: c.subjectId, ar: c.subjectId };
+        var ex = examFor(c.subjectId);
+        return '<div class="row plain"><span class="subj-badge">' + esc(sub.short || "•") + "</span>" +
+          '<span class="row-main"><strong>' + esc(nm(sub)) + "</strong>" +
+          '<span class="muted small">' + (ex ? esc(ex.board || "-") + " · " + esc(ex.session || "-") : L("no exam entry yet", "مفيش بيانات امتحان لسه")) + "</span></span>" +
+          '<span class="chip chip-quiet">' + choiceStatusLabel(c.status) + "</span>" +
+          '<button class="btn ghost sm" data-choice-del="' + c.id + '">' + L("Remove", "حذف") + "</button></div>";
+      }).join("");
+      var avail = D.subjects.filter(function (s) { return taken.indexOf(String(s.id)) < 0; }).map(function (s) {
+        var ex = examFor(s.id);
+        return '<div class="row plain"><span class="subj-badge">' + esc(s.short || "•") + "</span>" +
+          '<span class="row-main"><strong>' + esc(nm(s)) + "</strong>" +
+          '<span class="muted small">' + (ex ? esc(ex.board || "-") + " · " + esc(ex.session || "-") : L("no exam entry yet", "مفيش بيانات امتحان لسه")) + "</span></span>" +
+          '<button class="btn ghost sm" data-choice-add="' + s.id + '">' + L("Add", "أضف") + "</button></div>";
+      }).join("");
+      return '<div class="page">' +
+        '<section class="card"><h3 class="sub-label">' + L("My subjects", "موادي") + "</h3>" +
+        '<div class="list">' + (rows || '<p class="foot-note">' + L("You have not chosen any subject yet.", "لسه مختارتش مواد.") + "</p>") + "</div>" +
+        '<div class="tools"><a class="btn ghost sm" href="#/statement/' + me.id + '">' + L("Printable statement", "بيان للطباعة") + "</a></div></section>" +
+        '<h3 class="sub-label">' + L("Available subjects", "المواد المتاحة") + "</h3>" +
+        '<div class="list">' + (avail || '<p class="foot-note">' + L("Nothing left to add.", "مفيش مواد تانية.") + "</p>") + "</div></div>";
+    }
+    var byStudent = {};
+    choiceList().forEach(function (c) { (byStudent[c.studentId] = byStudent[c.studentId] || []).push(c); });
+    var sids = Object.keys(byStudent).sort();
+    var cards = sids.map(function (sid) {
+      var st = studentById(sid);
+      var fg = st ? fgById(st.formGroup) : null;
+      var items = byStudent[sid].map(function (c) {
+        var sub = subjectById(c.subjectId) || { en: c.subjectId, ar: c.subjectId };
+        return '<div class="row plain"><span class="row-main"><strong>' + esc(nm(sub)) + "</strong>" +
+          '<span class="muted small">' + esc(c.created || "") + "</span></span>" +
+          '<span class="chip ' + (c.status === "approved" ? "chip-brand" : "chip-quiet") + '">' + choiceStatusLabel(c.status) + "</span>" +
+          (admin ? '<button class="btn ghost sm" data-choice-ok="' + c.id + '">' + L("Approve", "موافقة") + "</button>" +
+            '<button class="btn ghost sm" data-choice-no="' + c.id + '">' + L("Reject", "رفض") + "</button>" : "") + "</div>";
+      }).join("");
+      return '<section class="card"><div class="dept-head"><strong>' + esc(st ? personName(st) : sid) + "</strong>" +
+        '<span class="muted small">' + esc(fg ? nm(fg) : "") + "</span></div>" +
+        '<div class="list">' + items + "</div>" +
+        '<div class="tools"><a class="btn ghost sm" href="#/statement/' + sid + '">' + L("Statement", "بيان") + "</a></div></section>";
+    }).join("");
+    var examRows = D.subjects.map(function (s) {
+      var ex = examFor(s.id) || { board: "", session: "", code: "" };
+      var boardOpts = BOARDS.map(function (b) { return '<option value="' + b[0] + '"' + (ex.board === b[0] ? " selected" : "") + ">" + L(b[1], b[2]) + "</option>"; }).join("");
+      return '<form class="user-form exam-row" data-form="exam" data-exam-sub="' + s.id + '"><div class="uf-grid uf-4">' +
+        '<label>' + L("Subject", "المادة") + "<div class=\"row-plain\"><strong>" + esc(nm(s)) + "</strong></div></label>" +
+        '<label>' + L("Board", "البورد") + '<select class="select" data-exam-f="board"><option value="">' + L("None", "بدون") + "</option>" + boardOpts + "</select></label>" +
+        '<label>' + L("Session", "الدورة") + '<input data-exam-f="session" value="' + esc(ex.session) + '" placeholder="June 2027"></label>' +
+        '<label>' + L("Code", "الكود") + '<input data-exam-f="code" value="' + esc(ex.code) + '" placeholder="0580"></label>' +
+        '</div><div class="tools"><button class="btn ghost sm" type="submit">' + L("Save entry", "حفظ") + "</button></div></form>";
+    }).join("");
+    return '<div class="page">' +
+      '<h3 class="sub-label">' + L("Student choices", "اختيارات الطلاب") + "</h3>" +
+      (cards || '<p class="foot-note">' + L("No choices yet.", "مفيش اختيارات لسه.") + "</p>") +
+      (staff ? '<h3 class="sub-label">' + L("Exam entries", "بيانات الامتحانات") + "</h3>" +
+        '<p class="muted small">' + L("Board and session for each subject. Students see them on their statement.", "البورد والدورة لكل مادة. الطالب بيشوفهم في البيان.") + "</p>" +
+        (admin ? examRows : '<p class="foot-note">' + L("Only an admin can change exam entries.", "الإدارة بس تقدر تغيّر بيانات الامتحانات.") + "</p>") : "") +
+      "</div>";
+  }
+  function statementScreen(sid) {
+    var st = studentById(sid);
+    if (!st) return '<div class="page"><p class="empty">' + L("Student not found.", "الطالب مش موجود.") + "</p></div>";
+    if (isPupilRole() && String(session.personId) !== String(sid)) return '<div class="page"><p class="empty">' + L("Not allowed.", "مش مسموح.") + "</p></div>";
+    var fg = fgById(st.formGroup);
+    var mine = myChoices(sid);
+    var rows = mine.map(function (c) {
+      var sub = subjectById(c.subjectId) || { en: c.subjectId, ar: c.subjectId };
+      var ex = examFor(c.subjectId) || {};
+      return '<tr><td>' + esc(nm(sub)) + "</td><td>" + esc(ex.board || "-") + "</td><td>" + esc(ex.session || "-") + "</td><td>" + esc(ex.code || "-") + "</td><td>" + choiceStatusLabel(c.status) + "</td></tr>";
+    }).join("");
+    return '<div class="page receipt-page"><div class="no-print tools">' +
+      '<button class="btn primary" data-print="1">' + L("Print statement", "طباعة البيان") + "</button>" +
+      '<a class="btn ghost" href="#/choices">' + L("Back", "رجوع") + "</a></div>" +
+      '<section class="card receipt-card"><div class="rcpt-top"><div><h2>' + esc(L(D.school.nameEn, D.school.nameAr)) + "</h2>" +
+      '<p class="muted small">' + L("Subject and exam statement", "بيان المواد والامتحانات") + "</p></div><div class=\"logo\">IG</div></div>" +
+      '<div class="rcpt-row"><span>' + L("Student", "الطالب") + "</span><strong>" + esc(personName(st)) + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Student ID", "رقم الطالب") + "</span><strong>" + esc(st.id) + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Form group", "الفصل") + "</span><strong>" + esc(fg ? nm(fg) : "-") + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Date", "التاريخ") + "</span><strong>" + esc(todayISO()) + "</strong></div>" +
+      '<table class="matrix" style="margin-top:12px"><thead><tr><th>' + L("Subject", "المادة") + "</th><th>" + L("Board", "البورد") + "</th><th>" + L("Session", "الدورة") + "</th><th>" + L("Code", "الكود") + "</th><th>" + L("Status", "الحالة") + "</th></tr></thead><tbody>" +
+      (rows || '<tr><td colspan="5">' + L("No subjects chosen yet.", "لسه مفيش مواد.") + "</td></tr>") + "</tbody></table>" +
+      '<div class="rcpt-sign"><div>' + L("Student signature", "توقيع الطالب") + "</div><div>" + L("Parent signature", "توقيع ولي الأمر") + "</div><div>" + L("School stamp", "ختم المدرسة") + "</div></div>" +
+      "</section></div>";
+  }
+  function saveChoice(subjectId) {
+    var me = studentById(session.personId);
+    apiPost({ action: "choiceSave", studentId: me ? me.id : "", subjectId: subjectId })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["subjectChoices"], function () { toast(L("Subject added.", "المادة اتضافت.")); });
+        else toast(L("Could not add.", "مش قادر يضيف."));
+      });
+  }
+  function saveExam(form) {
+    var sub = form.getAttribute("data-exam-sub");
+    var g = function (k) { var el = form.querySelector("[data-exam-f=" + k + "]"); return el ? el.value : ""; };
+    apiPost({ action: "examSave", subjectId: sub, board: g("board"), session: g("session"), code: g("code") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["examEntries"], function () { toast(L("Exam entry saved.", "بيانات الامتحان اتحفظت.")); });
+        else toast(L("Could not save.", "مش قادر يحفظ."));
+      });
+  }
+
   /* ---------- finance ---------- */
   var FEE_METHODS = [["cash", "Cash", "كاش"], ["card", "Card", "فيزا"], ["wallet", "Wallet", "محفظة"], ["transfer", "Transfer", "تحويل"]];
   function feeList() { return (D.fees || []).slice().sort(function (x, y) { return x.due < y.due ? -1 : 1; }); }
@@ -3299,6 +3427,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.feeInstallments = (snap.feeInstallments || []).map(function (x) { return { id: x.id, feeId: x.feeId, seq: Number(x.seq) || 1, label: x.label, due: d2(x.due), amount: Number(x.amount) || 0 }; });
     out.discounts = (snap.discounts || []).map(function (x) { return { id: x.id, name: x.name, type: String(x.type || "percent"), value: Number(x.value) || 0, audience: String(x.audience || "all"), audienceId: x.audienceId, feeId: x.feeId }; });
     out.permissions = snap.permissions || {};
+    out.subjectChoices = (snap.subjectChoices || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), subjectId: String(x.subjectId || ""), status: String(x.status || "pending"), created: String(x.created || ""), by: x.by }; });
+    out.examEntries = (snap.examEntries || []).map(function (x) { return { id: String(x.id || ""), subjectId: String(x.subjectId || ""), board: String(x.board || ""), session: String(x.session || ""), code: String(x.code || "") }; });
     out.dataRequests = (snap.dataRequests || []).map(function (x) { return { id: x.id, personType: String(x.personType || "student"), personId: String(x.personId || ""), field: String(x.field || ""), value: String(x.value || ""), note: x.note, by: x.by, created: String(x.created || ""), status: String(x.status || "pending"), decidedBy: x.decidedBy, decidedAt: x.decidedAt }; });
     out.payments = (snap.payments || []).map(function (p) { return { id: p.id, feeId: p.feeId, studentId: p.studentId, amount: Number(p.amount) || 0, method: String(p.method || "cash"), date: d2(p.date), receipt: p.receipt, note: p.note }; });
     out.accounts = (snap.users || []).map(function (u) {
@@ -3681,6 +3811,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "finance") inner = financeScreen(r.id);
     else if (r.path === "receipt") inner = receiptScreen(r.id);
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
+    else if (r.path === "choices") inner = choicesScreen();
+    else if (r.path === "statement") inner = statementScreen(r.id);
     else if (r.path === "dataupdater") inner = dataupdaterScreen();
     else if (r.path === "schooladmin") inner = schooladminScreen();
     else if (r.path === "settings" || r.path === "system") inner = settingsScreen();
@@ -3700,7 +3832,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -3716,6 +3848,19 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       Array.prototype.forEach.call(el.parentNode.querySelectorAll(".rub-btn"), function (b) { b.classList.remove("is-on"); });
       el.classList.add("is-on");
       apiPost({ action: "rubricScore", rubricId: parts[0], studentId: parts[1], criterion: Number(parts[2]), level: Number(parts[3]) });
+      return;
+    }
+    if (el.hasAttribute("data-choice-add")) { saveChoice(el.getAttribute("data-choice-add")); return; }
+    if (el.hasAttribute("data-choice-del")) {
+      apiPost({ action: "choiceDelete", id: el.getAttribute("data-choice-del") })
+        .then(function (res) { if (res && res.ok) refreshSimple(["subjectChoices"]); });
+      return;
+    }
+    if (el.hasAttribute("data-choice-ok") || el.hasAttribute("data-choice-no")) {
+      var cid = el.getAttribute("data-choice-ok") || el.getAttribute("data-choice-no");
+      var cst = el.hasAttribute("data-choice-ok") ? "approved" : "rejected";
+      apiPost({ action: "choiceStatus", id: cid, status: cst })
+        .then(function (res) { if (res && res.ok) refreshSimple(["subjectChoices"]); });
       return;
     }
     if (el.hasAttribute("data-admit-reset")) {
@@ -4027,6 +4172,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (uf) { e.preventDefault(); saveUser(uf); return; }
     var pf = e.target.closest('[data-form="userpw"]');
     if (pf) { e.preventDefault(); saveUserPw(pf); return; }
+    var exf = e.target.closest('[data-form="exam"]');
+    if (exf) { e.preventDefault(); saveExam(exf); return; }
     var pubf = e.target.closest('[data-form="pubapply"]');
     if (pubf) { e.preventDefault(); savePublicApplication(pubf); return; }
     var pmf = e.target.closest('[data-form="perms"]');
