@@ -469,6 +469,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   ];
 
   var students = [];
+  var dataRequests = [];
   formGroups.forEach(function (fg, fi) {
     for (var i = 0; i < 5; i++) {
       var n = fi * 5 + i;
@@ -768,7 +769,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       descAr: "ملاحظات سلوك إيجابي وسلبي مع متابعة." , built: true},
     { id: "dataupdater", group: "people", en: "Data updater", ar: "تحديث البيانات", icon: "edit",
       descEn: "Staff and parents submit changes to personal and medical data.",
-      descAr: "الموظفين وأولياء الأمور يعدّلوا البيانات الشخصية والطبية." },
+      descAr: "الموظفين وأولياء الأمور يعدّلوا البيانات الشخصية والطبية.", built: true },
     { id: "staff", group: "people", en: "Staff", ar: "الموظفين", icon: "badge", built: true,
       descEn: "Staff directory, contracts and job applications.",
       descAr: "دليل الموظفين والعقود وطلبات التوظيف." },
@@ -804,7 +805,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
     { id: "schooladmin", group: "admin", en: "School admin", ar: "إدارة المدرسة", icon: "building",
       descEn: "School years, year groups, form groups, houses, terms and school days.",
-      descAr: "السنوات الدراسية والصفوف والفصول والبيوت والفترات وأيام الدراسة." },
+      descAr: "السنوات الدراسية والصفوف والفصول والبيوت والفترات وأيام الدراسة.", built: true, adminOnly: true },
     { id: "users", group: "admin", en: "Users & accounts", ar: "المستخدمين", icon: "key", built: true, adminOnly: true,
       descEn: "Users, families, enrolment, medical data and updates.",
       descAr: "المستخدمين والعائلات والقبول والبيانات الطبية." },
@@ -959,7 +960,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   var ROUTE_FOR = {
     students: "students", staff: "staff", timetable: "timetable", formgroups: "classes", users: "users",
     attendance: "attendance", markbook: "markbook", planner: "planner", messenger: "messenger",
-    timetableadmin: "timetableadmin", schooladmin: "settings", system: "settings", reports: "reports"
+    timetableadmin: "timetableadmin", schooladmin: "schooladmin", system: "settings", reports: "reports"
   };
   function routeFor(m) { return m.built ? "#/" + (ROUTE_FOR[m.id] || m.id) : "#/soon/" + m.id; }
   function moduleTitle(id) {
@@ -973,7 +974,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         if (m.group !== g.id) return false;
         if (m.adminOnly && session.role !== "admin") return false;
         if (session.role === "student" || session.role === "parent") {
-          return ["timetable", "messenger", "attendance", "markbook", "planner", "crowd", "rubrics", "formal", "behaviour", "library", "needs", "resources", "activities", "finance"].indexOf(m.id) >= 0;
+          return ["timetable", "messenger", "attendance", "markbook", "planner", "crowd", "rubrics", "formal", "behaviour", "library", "needs", "resources", "activities", "finance", "dataupdater"].indexOf(m.id) >= 0;
         }
         return true;
       });
@@ -2785,6 +2786,158 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       "</div>";
   }
 
+
+  /* ---------- data updater ---------- */
+  function drFields() {
+    if (isPupilRole()) return [
+      { id: "guardianPhone", en: "Guardian phone", ar: "تليفون ولي الأمر" },
+      { id: "guardianEmail", en: "Guardian email", ar: "إيميل ولي الأمر" },
+      { id: "guardianName", en: "Guardian name", ar: "اسم ولي الأمر" },
+      { id: "medical", en: "Medical notes", ar: "ملاحظات طبية" },
+      { id: "other", en: "Something else", ar: "حاجة تانية" }
+    ];
+    return [
+      { id: "phone", en: "Phone", ar: "التليفون" },
+      { id: "email", en: "Email", ar: "الإيميل" },
+      { id: "other", en: "Something else", ar: "حاجة تانية" }
+    ];
+  }
+  function drLabel(f) {
+    var x = drFields().filter(function (y) { return y.id === f; })[0];
+    return x ? L(x.en, x.ar) : f;
+  }
+  function drStatus(s) {
+    if (s === "approved") return L("Approved", "اتوافق");
+    if (s === "rejected") return L("Rejected", "مرفوض");
+    return L("Pending", "مستني");
+  }
+  function myRecord() { return isPupilRole() ? studentById(session.personId) : staffById(session.personId); }
+  function dataupdaterScreen() {
+    var admin = session.role === "admin";
+    var me = myRecord();
+    var facts = "";
+    if (me && isPupilRole()) {
+      facts = fact(L("Student", "الطالب"), personName(me)) +
+        fact(L("Guardian", "ولي الأمر"), nm(me.guardian.name)) +
+        fact(L("Guardian phone", "تليفون ولي الأمر"), me.guardian.phone || "-") +
+        fact(L("Guardian email", "إيميل ولي الأمر"), me.guardian.email || "-") +
+        fact(L("Medical", "طبي"), me.medical ? nm(me.medical) : L("None", "مفيش"));
+    } else if (me) {
+      facts = fact(L("Name", "الاسم"), personName(me)) +
+        fact(L("Phone", "التليفون"), me.phone || "-") + fact(L("Email", "الإيميل"), me.email || "-");
+    }
+    var all = (D.dataRequests || []).slice().sort(function (a, b) { return String(a.created) < String(b.created) ? 1 : -1; });
+    var list = admin ? all : all.filter(function (r) { return me && String(r.personId) === String(me.id); });
+    var rows = list.map(function (r) {
+      var who = r.personType === "staff" ? staffById(r.personId) : studentById(r.personId);
+      return '<div class="row plain"><span class="row-main"><strong>' + esc(drLabel(r.field)) + ": " + esc(r.value) + "</strong>" +
+        '<span class="muted small">' + (admin ? esc(who ? personName(who) : r.personId) + " · " : "") + esc(r.created || "") + (r.note ? " · " + esc(r.note) : "") + "</span></span>" +
+        (admin && String(r.status) === "pending"
+          ? '<button class="btn ghost sm" data-req-ok="' + r.id + '">' + L("Approve", "موافقة") + "</button>" +
+            '<button class="btn ghost sm" data-req-no="' + r.id + '">' + L("Reject", "رفض") + "</button>"
+          : '<span class="chip ' + (String(r.status) === "approved" ? "chip-brand" : "chip-quiet") + '">' + drStatus(r.status) + "</span>") + "</div>";
+    }).join("");
+    var opts = drFields().map(function (f) { return '<option value="' + f.id + '">' + L(f.en, f.ar) + "</option>"; }).join("");
+    var form = '<section class="card"><h3 class="sub-label">' + L("Ask for a change", "اطلب تعديل") + "</h3>" +
+      '<form class="user-form" data-form="datareq"><div class="uf-grid">' +
+      '<label>' + L("What to change", "غيّر إيه") + '<select class="select" data-dr-f="field">' + opts + "</select></label>" +
+      '<label>' + L("New value", "القيمة الجديدة") + '<input data-dr-f="value"></label>' +
+      '<label>' + L("Note for the office", "ملاحظة للإدارة") + '<input data-dr-f="note"></label></div>' +
+      '<p class="form-err" id="drErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Send request", "ابعت الطلب") + "</button></div></form></section>";
+    return '<div class="page">' +
+      (facts ? '<section class="card"><h3 class="sub-label">' + L("My details", "بياناتي") + '</h3><div class="facts">' + facts + "</div></section>" : "") +
+      form +
+      '<h3 class="sub-label">' + (admin ? L("Change requests", "طلبات التعديل") : L("My requests", "طلباتي")) + "</h3>" +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("No requests yet.", "مفيش طلبات لسه.") + "</p>") + "</div></div>";
+  }
+  function saveDataReq(form) {
+    var g = function (k) { var n = form.querySelector("[data-dr-f=" + k + "]"); return n ? n.value.trim() : ""; };
+    var err = document.getElementById("drErr");
+    if (!g("value")) { if (err) err.textContent = L("Type the new value.", "اكتب القيمة الجديدة."); return; }
+    apiPost({ action: "dataReqSave", field: g("field"), value: g("value"), note: g("note") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["dataRequests"], function () { toast(L("Request sent.", "الطلب اتبعت.")); });
+        else if (err) err.textContent = L("Could not send.", "مش قادر يبعت.");
+      }).catch(function () { if (err) err.textContent = L("Could not send.", "مش قادر يبعت."); });
+  }
+
+  /* ---------- school admin ---------- */
+  function schooladminScreen() {
+    var s = D.school;
+    var houses = (D.houses || []).map(function (h) {
+      var n = (D.students || []).filter(function (x) { return String(x.house) === String(h.id); }).length;
+      return '<div class="row plain"><span class="row-main"><strong>' + esc(nm(h)) + "</strong>" +
+        '<span class="muted small">' + n + " " + L("students", "طالب") + "</span></span>" +
+        '<button class="btn ghost sm" data-house-del="' + h.id + '">' + L("Delete", "حذف") + "</button></div>";
+    }).join("");
+    var fgs = (D.formGroups || []).map(function (f) {
+      var n = (D.students || []).filter(function (x) { return String(x.formGroup) === String(f.id); }).length;
+      var t = staffById(f.tutor);
+      return '<div class="row plain"><span class="row-main"><strong>' + esc(nm(f)) + "</strong>" +
+        '<span class="muted small">' + (t ? esc(personName(t)) : L("no tutor", "مفيش رائد")) + " · " + n + " " + L("students", "طالب") + "</span></span>" +
+        '<button class="btn ghost sm" data-fg-del="' + f.id + '">' + L("Delete", "حذف") + "</button></div>";
+    }).join("");
+    var tutorOpts = '<option value="">' + L("No tutor", "مفيش رائد") + "</option>" + D.staff.map(function (x) { return '<option value="' + x.id + '">' + esc(personName(x)) + "</option>"; }).join("");
+    return '<div class="page">' +
+      '<section class="card"><h3 class="sub-label">' + L("School profile", "بيانات المدرسة") + "</h3>" +
+      '<form class="user-form" data-form="schoolprof"><div class="uf-grid">' +
+      '<label>' + L("Name (English)", "الاسم بالإنجليزي") + '<input data-sc-f="nameEn" value="' + esc(s.nameEn) + '"></label>' +
+      '<label>' + L("Name (Arabic)", "الاسم بالعربي") + '<input data-sc-f="nameAr" value="' + esc(s.nameAr) + '"></label>' +
+      '<label>' + L("Academic year", "العام الدراسي") + '<input data-sc-f="year" value="' + esc(s.year) + '"></label>' +
+      '<label>' + L("Term (English)", "الترم بالإنجليزي") + '<input data-sc-f="termEn" value="' + esc(s.term.en) + '"></label>' +
+      '<label>' + L("Term (Arabic)", "الترم بالعربي") + '<input data-sc-f="termAr" value="' + esc(s.term.ar) + '"></label>' +
+      '<label>' + L("Phone", "التليفون") + '<input data-sc-f="phone" value="' + esc(s.phone) + '"></label>' +
+      '<label>' + L("Email", "الإيميل") + '<input data-sc-f="email" value="' + esc(s.email) + '"></label>' +
+      '<label>' + L("Website", "الموقع") + '<input data-sc-f="website" value="' + esc(s.website) + '"></label></div>' +
+      '<p class="form-err" id="scErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Save", "حفظ") + "</button></div></form></section>" +
+      '<h3 class="sub-label">' + L("Houses", "البيوت") + "</h3>" +
+      '<div class="list">' + (houses || '<p class="foot-note">' + L("No houses yet.", "مفيش بيوت.") + "</p>") + "</div>" +
+      '<section class="card"><h3 class="sub-label">' + L("New house", "بيت جديد") + "</h3>" +
+      '<form class="user-form" data-form="house"><div class="uf-grid">' +
+      '<label>' + L("Name (English)", "الاسم بالإنجليزي") + '<input data-hs-f="en"></label>' +
+      '<label>' + L("Name (Arabic)", "الاسم بالعربي") + '<input data-hs-f="ar"></label>' +
+      '<label>' + L("Colour", "اللون") + '<input data-hs-f="color" placeholder="#0f766e"></label></div>' +
+      '<p class="form-err" id="hsErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Add house", "أضف بيت") + "</button></div></form></section>" +
+      '<h3 class="sub-label">' + L("Form groups", "الفصول") + "</h3>" +
+      '<div class="list">' + (fgs || '<p class="foot-note">' + L("No form groups yet.", "مفيش فصول.") + "</p>") + "</div>" +
+      '<section class="card"><h3 class="sub-label">' + L("New form group", "فصل جديد") + "</h3>" +
+      '<form class="user-form" data-form="fg"><div class="uf-grid">' +
+      '<label>' + L("Name (English)", "الاسم بالإنجليزي") + '<input data-fg-f="en"></label>' +
+      '<label>' + L("Name (Arabic)", "الاسم بالعربي") + '<input data-fg-f="ar"></label>' +
+      '<label>' + L("Tutor", "رائد الفصل") + '<select class="select" data-fg-f="tutor">' + tutorOpts + "</select></label></div>" +
+      '<p class="form-err" id="fgErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Add form group", "أضف فصل") + "</button></div></form></section>" +
+      "</div>";
+  }
+  function saveSchoolProfile(form) {
+    var g = function (k) { var n = form.querySelector("[data-sc-f=" + k + "]"); return n ? n.value.trim() : ""; };
+    var err = document.getElementById("scErr");
+    apiPost({ action: "schoolSave", nameEn: g("nameEn"), nameAr: g("nameAr"), year: g("year"), termEn: g("termEn"), termAr: g("termAr"), phone: g("phone"), email: g("email"), website: g("website") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["school"], function () { toast(L("School profile saved.", "بيانات المدرسة اتحفظت.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+  function saveHouse(form) {
+    var g = function (k) { var n = form.querySelector("[data-hs-f=" + k + "]"); return n ? n.value.trim() : ""; };
+    var err = document.getElementById("hsErr");
+    if (!g("en")) { if (err) err.textContent = L("Name is required.", "الاسم مطلوب."); return; }
+    apiPost({ action: "houseSave", en: g("en"), ar: g("ar"), color: g("color") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["houses"], function () { toast(L("House added.", "البيت اتضاف.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+  function saveFg(form) {
+    var g = function (k) { var n = form.querySelector("[data-fg-f=" + k + "]"); return n ? n.value.trim() : ""; };
+    var err = document.getElementById("fgErr");
+    if (!g("en")) { if (err) err.textContent = L("Name is required.", "الاسم مطلوب."); return; }
+    apiPost({ action: "fgSave", en: g("en"), ar: g("ar"), tutor: g("tutor") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["formGroups"], function () { toast(L("Form group added.", "الفصل اتضاف.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+
   /* ---------- soon ---------- */
   function soonScreen(id) {
     var m = MODULES.filter(function (x) { return x.id === id; })[0];
@@ -3004,6 +3157,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.fees = (snap.fees || []).map(function (f) { return { id: f.id, name: f.name, type: String(f.type || "tuition"), amount: Number(f.amount) || 0, term: f.term, due: d2(f.due), audience: String(f.audience || "all"), audienceId: f.audienceId, lateFee: Number(f.lateFee) || 0, lateDays: Number(f.lateDays) || 0 }; });
     out.feeInstallments = (snap.feeInstallments || []).map(function (x) { return { id: x.id, feeId: x.feeId, seq: Number(x.seq) || 1, label: x.label, due: d2(x.due), amount: Number(x.amount) || 0 }; });
     out.discounts = (snap.discounts || []).map(function (x) { return { id: x.id, name: x.name, type: String(x.type || "percent"), value: Number(x.value) || 0, audience: String(x.audience || "all"), audienceId: x.audienceId, feeId: x.feeId }; });
+    out.dataRequests = (snap.dataRequests || []).map(function (x) { return { id: x.id, personType: String(x.personType || "student"), personId: String(x.personId || ""), field: String(x.field || ""), value: String(x.value || ""), note: x.note, by: x.by, created: String(x.created || ""), status: String(x.status || "pending"), decidedBy: x.decidedBy, decidedAt: x.decidedAt }; });
     out.payments = (snap.payments || []).map(function (p) { return { id: p.id, feeId: p.feeId, studentId: p.studentId, amount: Number(p.amount) || 0, method: String(p.method || "cash"), date: d2(p.date), receipt: p.receipt, note: p.note }; });
     out.accounts = (snap.users || []).map(function (u) {
       return { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr }, email: u.email || '', status: u.status || 'active', lastLogin: fmtLogin(u.lastLogin) };
@@ -3380,7 +3534,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "finance") inner = financeScreen(r.id);
     else if (r.path === "receipt") inner = receiptScreen(r.id);
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
-    else if (r.path === "settings" || r.path === "schooladmin" || r.path === "system") inner = settingsScreen();
+    else if (r.path === "dataupdater") inner = dataupdaterScreen();
+    else if (r.path === "schooladmin") inner = schooladminScreen();
+    else if (r.path === "settings" || r.path === "system") inner = settingsScreen();
     else if (r.path === "attendance") inner = attendanceScreen();
     else if (r.path === "markbook") inner = markbookScreen();
     else if (r.path === "planner") inner = plannerScreen();
@@ -3395,7 +3551,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -3411,6 +3567,28 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       Array.prototype.forEach.call(el.parentNode.querySelectorAll(".rub-btn"), function (b) { b.classList.remove("is-on"); });
       el.classList.add("is-on");
       apiPost({ action: "rubricScore", rubricId: parts[0], studentId: parts[1], criterion: Number(parts[2]), level: Number(parts[3]) });
+      return;
+    }
+    if (el.hasAttribute("data-req-ok")) {
+      apiPost({ action: "dataReqDecide", id: el.getAttribute("data-req-ok"), decision: "approved" })
+        .then(function () { refreshSimple(["dataRequests", "students", "staff"]); });
+      return;
+    }
+    if (el.hasAttribute("data-req-no")) {
+      apiPost({ action: "dataReqDecide", id: el.getAttribute("data-req-no"), decision: "rejected" })
+        .then(function () { refreshSimple(["dataRequests"]); });
+      return;
+    }
+    if (el.hasAttribute("data-house-del")) {
+      if (!window.confirm(L("Delete this house?", "تحذف البيت ده؟"))) return;
+      apiPost({ action: "houseDelete", id: el.getAttribute("data-house-del") })
+        .then(function (res) { if (res && res.ok) refreshSimple(["houses"]); else toast(L("House is in use.", "البيت مستخدم.")); });
+      return;
+    }
+    if (el.hasAttribute("data-fg-del")) {
+      if (!window.confirm(L("Delete this form group?", "تحذف الفصل ده؟"))) return;
+      apiPost({ action: "fgDelete", id: el.getAttribute("data-fg-del") })
+        .then(function (res) { if (res && res.ok) refreshSimple(["formGroups"]); else toast(L("Form group is in use.", "الفصل مستخدم.")); });
       return;
     }
     if (el.hasAttribute("data-fee-rcpt")) { go("#/receipt/" + el.getAttribute("data-fee-rcpt")); return; }
@@ -3673,6 +3851,14 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (uf) { e.preventDefault(); saveUser(uf); return; }
     var pf = e.target.closest('[data-form="userpw"]');
     if (pf) { e.preventDefault(); saveUserPw(pf); return; }
+    var drf = e.target.closest('[data-form="datareq"]');
+    if (drf) { e.preventDefault(); saveDataReq(drf); return; }
+    var spf = e.target.closest('[data-form="schoolprof"]');
+    if (spf) { e.preventDefault(); saveSchoolProfile(spf); return; }
+    var hsf = e.target.closest('[data-form="house"]');
+    if (hsf) { e.preventDefault(); saveHouse(hsf); return; }
+    var fgf = e.target.closest('[data-form="fg"]');
+    if (fgf) { e.preventDefault(); saveFg(fgf); return; }
     var f = e.target.closest('[data-form="login"]');
     if (!f) return;
     e.preventDefault();
