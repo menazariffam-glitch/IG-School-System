@@ -333,6 +333,15 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 .summary .v small{font-size:10px;font-weight:600;color:#8b9a96}
 .fa-mark{width:92px;flex:0 0 92px;text-align:center;font-size:15px;padding:8px 10px;border:1px solid #dbe4e2;border-radius:10px}
 
+/* ---------- rubrics ---------- */
+.rub-row{display:block;padding:12px}
+.rub-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.rub-line{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #f0f4f3}
+.rub-crit{font-size:13px;color:#33463f}
+.rub-btns{display:flex;gap:4px}
+.rub-btn{width:30px;height:30px;border-radius:8px;border:1px solid #dbe4e2;background:#fff;font-weight:700;font-size:13px;color:#6b7c78}
+.rub-btn.is-on{background:#0f766e;border-color:#0f766e;color:#fff}
+
 </style>
 </head>
 <body>
@@ -754,7 +763,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     { id: "reports", group: "assess", en: "Reports", ar: "التقارير", icon: "file", built: true,
       descEn: "Attendance, marks and student reports - export to PDF or Excel.",
       descAr: "تقارير الحضور والدرجات والطالب - تصدير PDF أو Excel." },
-    { id: "rubrics", group: "assess", en: "Rubrics", ar: "معايير التقييم", icon: "list",
+    { id: "rubrics", group: "assess", en: "Rubrics", ar: "معايير التقييم", icon: "list", built: true,
       descEn: "Clickable rubrics and progress tracking over time.",
       descAr: "معايير تقييم تفاعلية ومتابعة التقدم." },
     { id: "tracking", group: "assess", en: "Tracking", ar: "المتابعة", icon: "trend", built: true,
@@ -1659,6 +1668,89 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }).catch(function () { render(); });
   }
 
+  /* ---------- rubrics ---------- */
+  var RUB_LEVELS = ["1", "2", "3", "4"];
+  function rubCriteria(r) { try { return JSON.parse(r.criteria || "[]"); } catch (e) { return []; } }
+  function rubScoresFor(rid) {
+    var out = {};
+    (D.rubricScores || []).forEach(function (x) {
+      if (String(x.rubricId) !== String(rid)) return;
+      out[x.studentId] = out[x.studentId] || {};
+      out[x.studentId][x.criterion] = Number(x.level);
+    });
+    return out;
+  }
+  function rubricsScreen(id) {
+    var list = (D.rubrics || []).slice().sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+    if (id) {
+      var r = list.filter(function (x) { return x.id === id; })[0];
+      if (!r) return '<div class="page"><p class="empty">' + L("Rubric not found.", "الروبريك مش موجود.") + "</p></div>";
+      var crit = rubCriteria(r);
+      var classes = myClassList();
+      if (!ui.rubClass || !classes.some(function (c) { return c.id === ui.rubClass; })) ui.rubClass = classes[0] ? classes[0].id : null;
+      var cls = classById(ui.rubClass), kids = studentsIn(cls ? cls.formGroup : null), sc = rubScoresFor(r.id);
+      var clsSel = '<select class="select wide" data-rub-class>' + classes.map(function (c) {
+        return '<option value="' + c.id + '"' + (c.id === ui.rubClass ? " selected" : "") + ">" + esc(nm(subjectById(c.subject) || { en: c.subject, ar: c.subject })) + " · " + esc(nm(fgById(c.formGroup) || { en: "", ar: "" })) + "</option>";
+      }).join("") + "</select>";
+      var rows = kids.map(function (k) {
+        var own = sc[k.id] || {};
+        var btns = crit.map(function (c, ci) {
+          var lvl = own[ci] || 0;
+          return '<div class="rub-line"><span class="rub-crit">' + esc(c.name) + "</span>" +
+            '<span class="rub-btns">' + RUB_LEVELS.map(function (lv) {
+              var n = Number(lv);
+              return '<button class="rub-btn' + (lvl === n ? " is-on" : "") + '" data-rub="' + r.id + ":" + k.id + ":" + ci + ":" + n + '">' + lv + "</button>";
+            }).join("") + "</span></div>";
+        }).join("");
+        return '<div class="row plain rub-row"><div class="rub-head"><span class="avatar sm">' + initials(k) + "</span><strong>" + esc(personName(k)) + "</strong></div>" + btns + "</div>";
+      }).join("");
+      return '<div class="page"><a class="back" href="#/rubrics">' + icon("chevron", "back-ic") + L("Rubrics", "معايير التقييم") + "</a>" +
+        '<section class="card"><h2>' + esc(r.name) + '</h2><p class="muted small">' + esc(nm(subjectById(r.subject) || { en: r.subject || "-", ar: r.subject || "-" })) + " · " + crit.length + " " + L("criteria", "معيار") + "</p>" +
+        '<div class="tools"><button class="btn ghost sm" data-rub-del="' + r.id + '">' + L("Delete rubric", "حذف الروبريك") + "</button></div></section>" +
+        '<div class="tools">' + clsSel + "</div>" +
+        '<p class="foot-note">' + L("Tap 1-4 for each criterion. 1 is beginning, 4 is excellent.", "اضغط 1-4 لكل معيار. 1 مبتدئ و4 ممتاز.") + "</p>" +
+        '<div class="list">' + (rows || '<p class="muted small">' + L("No students.", "مفيش طلبة.") + "</p>") + "</div></div>";
+    }
+    var cards = list.map(function (r) {
+      var c = rubCriteria(r).length;
+      return '<a class="dept-card" href="#/rubrics/' + r.id + '"><div class="dept-head"><strong>' + esc(r.name) + "</strong>" +
+        '<span class="muted small">' + esc(nm(subjectById(r.subject) || { en: r.subject || "", ar: r.subject || "" })) + "</span></div>" +
+        '<div class="dept-stats"><span><b>' + c + "</b> " + L("criteria", "معيار") + "</span></div></a>";
+    }).join("");
+    var form = '<section class="card"><h3 class="sub-label">' + L("New rubric", "روبريك جديد") + "</h3>" +
+      '<form class="user-form" data-form="rubric"><div class="uf-grid">' +
+      '<label>' + L("Name", "الاسم") + '<input data-rub-f="name" placeholder="' + esc(L("Writing rubric", "روبريك الكتابة")) + '"></label>' +
+      '<label>' + L("Subject", "المادة") + '<select class="select" data-rub-f="subject">' + D.subjects.map(function (x) {
+        return '<option value="' + x.id + '">' + esc(nm(x)) + "</option>";
+      }).join("") + "</select></label></div>" +
+      '<label style="display:block;margin-top:8px">' + L("Criteria (one per line)", "المعايير (كل معيار في سطر)") +
+      '<textarea data-rub-f="criteria" rows="4" style="width:100%;font-size:15px;padding:10px;border:1px solid #dbe4e2;border-radius:10px"></textarea></label>' +
+      '<p class="form-err" id="rubErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Create", "إنشاء") + "</button></div></form></section>";
+    return '<div class="page">' + (cards ? '<div class="dept-grid">' + cards + "</div>" : '<p class="foot-note">' + L("No rubrics yet.", "مفيش روبريكات لسه.") + "</p>") + form + "</div>";
+  }
+  function saveRubric(form) {
+    var g = function (k) { var el = form.querySelector("[data-rub-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("rubErr");
+    var name = (g("name") || "").trim();
+    var lines = (g("criteria") || "").split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!name) { if (err) err.textContent = L("Name is required.", "الاسم مطلوب."); return; }
+    if (!lines.length) { if (err) err.textContent = L("Add at least one criterion.", "ضيف معيار واحد على الأقل."); return; }
+    if (err) err.textContent = L("Saving...", "بيتحفظ...");
+    var crit = lines.map(function (n) { return { name: n }; });
+    apiPost({ action: "rubricSave", name: name, subject: g("subject"), criteria: JSON.stringify(crit) }).then(function (res) {
+      if (res && res.ok) refreshRubrics(function () { toast(L("Rubric created.", "الروبريك اتعمل.")); });
+      else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+    }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+  function refreshRubrics(cb) {
+    apiGet().then(function (snap) {
+      D.rubrics = (snap.rubrics || []).map(function (r) { return { id: r.id, name: r.name, subject: r.subject, criteria: r.criteria }; });
+      D.rubricScores = (snap.rubricScores || []).map(function (x) { return { rubricId: x.rubricId, studentId: x.studentId, criterion: Number(x.criterion), level: Number(x.level) }; });
+      if (cb) cb();
+      render();
+    }).catch(function () { render(); });
+  }
+
   /* ---------- users & accounts ---------- */
   function fmtLogin(v) {
     var s0 = String(v || "");
@@ -2045,6 +2137,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.marks = mk;
     out.plans = (snap.plans || []).map(function (p) { return { id: p.id, classId: p.classId, date: d2(p.date), title: p.title, notes: p.notes, homework: p.homework, by: p.by }; });
     out.messages = (snap.messages || []).map(function (m) { return { id: m.id, audience: m.audience, text: m.text, by: m.by, when: d2(m.when) }; });
+    out.rubrics = (snap.rubrics || []).map(function (r) { return { id: r.id, name: r.name, subject: r.subject, criteria: r.criteria }; });
+    out.rubricScores = (snap.rubricScores || []).map(function (x) { return { rubricId: x.rubricId, studentId: x.studentId, criterion: Number(x.criterion), level: Number(x.level) }; });
     out.assessments = (snap.assessments || []).map(function (a) { return { id: a.id, classId: a.classId, name: a.name, date: d2(a.date), type: a.type, outOf: Number(a.outOf) || 100 }; });
     out.assessmentMarks = (snap.assessmentMarks || []).map(function (m) { return { assessmentId: m.assessmentId, studentId: m.studentId, mark: Number(m.mark) }; });
     out.accounts = (snap.users || []).map(function (u) {
@@ -2411,6 +2505,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "departments") inner = departmentsScreen(r.id);
     else if (r.path === "tracking") inner = trackingScreen();
     else if (r.path === "formal") inner = formalScreen(r.id);
+    else if (r.path === "rubrics") inner = rubricsScreen(r.id);
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
     else if (r.path === "settings" || r.path === "schooladmin" || r.path === "system") inner = settingsScreen();
     else if (r.path === "attendance") inner = attendanceScreen();
@@ -2437,6 +2532,19 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (el.hasAttribute("data-rpt")) { ui.rptType = el.getAttribute("data-rpt"); render(); return; }
     if (a === "rpt-pdf") { printReport(); return; }
     if (a === "rpt-xls") { exportExcel(); return; }
+    if (el.hasAttribute("data-rub")) {
+      var parts = el.getAttribute("data-rub").split(":");
+      Array.prototype.forEach.call(el.parentNode.querySelectorAll(".rub-btn"), function (b) { b.classList.remove("is-on"); });
+      el.classList.add("is-on");
+      apiPost({ action: "rubricScore", rubricId: parts[0], studentId: parts[1], criterion: Number(parts[2]), level: Number(parts[3]) });
+      return;
+    }
+    if (el.hasAttribute("data-rub-del")) {
+      var rid = el.getAttribute("data-rub-del");
+      if (!window.confirm(L("Delete this rubric and its scores?", "تحذف الروبريك ودرجاته؟"))) return;
+      apiPost({ action: "rubricDelete", id: rid }).then(function () { refreshRubrics(); go("#/rubrics"); });
+      return;
+    }
     if (el.hasAttribute("data-fa-del")) {
       var did = el.getAttribute("data-fa-del");
       if (!window.confirm(L("Delete this assessment and its marks?", "تحذف التقييم ودرجاته؟"))) return;
@@ -2583,6 +2691,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       });
       return;
     }
+    var rf = e.target.closest('[data-form="rubric"]');
+    if (rf) { e.preventDefault(); saveRubric(rf); return; }
     var af = e.target.closest('[data-form="assess"]');
     if (af) { e.preventDefault(); saveAssess(af); return; }
     var uf = e.target.closest('[data-form="user"]');
@@ -3139,6 +3249,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (t2.hasAttribute && t2.hasAttribute("data-track-fg")) { ui.trackFg = t2.value; ui.trackStudent = null; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-track-student")) { ui.trackStudent = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-fa-class")) { ui.faClass = t2.value; render(); return; }
+    if (t2.hasAttribute && t2.hasAttribute("data-rub-class")) { ui.rubClass = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-fa-mark")) {
       var spec2 = t2.getAttribute("data-fa-mark").split(":");
       if (t2.value === "") return;
