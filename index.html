@@ -721,13 +721,13 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       descAr: "مجالات التعلم وتسلسل المنهج وملفات الأقسام." },
     { id: "resources", group: "learn", en: "Resources", ar: "المصادر", icon: "folder",
       descEn: "A school-wide catalogue of resources shared by teachers.",
-      descAr: "مكتبة مصادر على مستوى المدرسة يشترك فيها المدرسين." },
+      descAr: "مكتبة مصادر على مستوى المدرسة يشترك فيها المدرسين." , built: true},
     { id: "timetable", group: "learn", en: "Timetable", ar: "الجدول", icon: "calendar", built: true,
       descEn: "Individual timetables for any student or teacher, room bookings.",
       descAr: "جدول أي طالب أو مدرس، وحجوزات القاعات." },
     { id: "activities", group: "learn", en: "Activities", ar: "الأنشطة", icon: "star",
       descEn: "Activities programme with online sign-up and attendee lists.",
-      descAr: "برنامج أنشطة بتسجيل أونلاين وقوائم مشاركين." },
+      descAr: "برنامج أنشطة بتسجيل أونلاين وقوائم مشاركين." , built: true},
     { id: "needs", group: "learn", en: "Individual needs", ar: "احتياجات فردية", icon: "heart",
       descEn: "Individual education plans and learning support records.",
       descAr: "خطط تعليم فردية وسجلات دعم التعلم." , built: true},
@@ -740,7 +740,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       descAr: "ملف الطالب: بيانات شخصية وعائلية وطبية ودراسية في مكان واحد." },
     { id: "apply", group: "people", en: "Application form", ar: "طلبات الالتحاق", icon: "clipboard",
       descEn: "Online applications, a priority queue, accept or reject.",
-      descAr: "طلبات التحاق أونلاين، قائمة أولويات، قبول أو رفض." },
+      descAr: "طلبات التحاق أونلاين، قائمة أولويات، قبول أو رفض." , built: true},
     { id: "attendance", group: "people", en: "Attendance", ar: "الحضور", icon: "check",
       descEn: "Take attendance for form groups, set future absences, report patterns.",
       descAr: "تسجيل حضور الفصول، تسجيل غياب مسبق، تقارير الغياب.", built: true },
@@ -953,7 +953,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         if (m.group !== g.id) return false;
         if (m.adminOnly && session.role !== "admin") return false;
         if (session.role === "student" || session.role === "parent") {
-          return ["timetable", "messenger", "attendance", "markbook", "planner", "crowd", "rubrics", "formal", "behaviour", "library", "needs"].indexOf(m.id) >= 0;
+          return ["timetable", "messenger", "attendance", "markbook", "planner", "crowd", "rubrics", "formal", "behaviour", "library", "needs", "resources", "activities"].indexOf(m.id) >= 0;
         }
         return true;
       });
@@ -2115,6 +2115,143 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }).catch(function () { render(); });
   }
 
+  /* ---------- resources ---------- */
+  function resourcesScreen() {
+    var pupil = isPupilRole();
+    var list = (D.resources || []).slice().sort(function (x, y) { return x.title < y.title ? -1 : 1; });
+    var rows = list.map(function (r) {
+      var sub = subjectById(r.subject);
+      return '<div class="row plain"><span class="subj-badge">' + esc((sub && sub.short) || "•") + "</span>" +
+        '<span class="row-main"><strong>' + esc(r.title) + "</strong>" +
+        '<span class="muted small">' + esc(nm(sub || { en: r.subject || "", ar: r.subject || "" })) + " · " + esc(r.type || "link") + (r.notes ? " · " + esc(r.notes) : "") + "</span></span>" +
+        (r.url ? '<a class="btn ghost sm" href="' + esc(r.url) + '" target="_blank" rel="noopener">' + L("Open", "فتح") + "</a>" : "") +
+        (pupil ? "" : '<button class="btn ghost sm" data-res-del="' + r.id + '">' + L("Delete", "حذف") + "</button>") + "</div>";
+    }).join("");
+    var form = pupil ? "" : '<section class="card"><h3 class="sub-label">' + L("New resource", "مصدر جديد") + "</h3>" +
+      '<form class="user-form" data-form="resource"><div class="uf-grid">' +
+      '<label>' + L("Title", "العنوان") + '<input data-res-f="title"></label>' +
+      '<label>' + L("Subject", "المادة") + '<select class="select" data-res-f="subject"><option value="">' + L("Any", "أي مادة") + "</option>" + D.subjects.map(function (x) {
+        return '<option value="' + x.id + '">' + esc(nm(x)) + "</option>";
+      }).join("") + "</select></label>" +
+      '<label>' + L("Type", "النوع") + '<select class="select" data-res-f="type"><option value="link">' + L("Link", "لينك") + '</option><option value="file">' + L("File", "ملف") + '</option><option value="note">' + L("Note", "ملاحظة") + "</option></select></label>" +
+      '<label>' + L("Link", "اللينك") + '<input data-res-f="url" placeholder="https://"></label></div>' +
+      '<label style="display:block;margin-top:8px">' + L("Notes", "ملاحظات") + '<input data-res-f="notes"></label>' +
+      '<p class="form-err" id="resErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Add", "إضافة") + "</button></div></form></section>";
+    return '<div class="page"><h3 class="sub-label">' + L("Shared resources", "المصادر المشتركة") + "</h3>" +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("No resources yet.", "مفيش مصادر لسه.") + "</p>") + "</div>" + form + "</div>";
+  }
+  function saveResource(form) {
+    var v = function (k) { var el = form.querySelector("[data-res-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("resErr");
+    if (!String(v("title")).trim()) { if (err) err.textContent = L("Title is required.", "العنوان مطلوب."); return; }
+    apiPost({ action: "resourceSave", title: v("title"), subject: v("subject"), type: v("type"), url: v("url"), notes: v("notes") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["resources"], function () { toast(L("Resource added.", "المصدر اتضاف.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+
+  /* ---------- activities ---------- */
+  function actList() { return (D.activities || []).slice().sort(function (x, y) { return x.name < y.name ? -1 : 1; }); }
+  function actSignups(aid) { return (D.activitySignups || []).filter(function (x) { return String(x.activityId) === String(aid); }); }
+  function activitiesScreen(id) {
+    var pupil = isPupilRole();
+    var me = pupil ? studentById(session.personId) : null;
+    if (id) {
+      var act = actList().filter(function (x) { return x.id === id; })[0];
+      if (!act) return '<div class="page"><p class="empty">' + L("Activity not found.", "النشاط مش موجود.") + "</p></div>";
+      var su = actSignups(act.id);
+      var mine = me ? su.filter(function (x) { return String(x.studentId) === String(me.id); })[0] : null;
+      var rows = su.map(function (x) {
+        var st = studentById(x.studentId);
+        return '<div class="row plain"><span class="avatar sm">' + (st ? initials(st) : "?") + "</span>" +
+          '<span class="row-main"><strong>' + esc(st ? personName(st) : x.studentId) + "</strong>" +
+          '<span class="muted small">' + esc(x.when || "") + "</span></span></div>";
+      }).join("");
+      var action = "";
+      if (session.role === "student") {
+        action = mine
+          ? '<div class="tools"><button class="btn ghost sm" data-act-cancel="' + act.id + '">' + L("Cancel my place", "إلغاء اشتراكي") + "</button></div>"
+          : '<div class="tools"><button class="btn primary" data-act-join="' + act.id + '">' + L("Sign up", "سجّل") + "</button></div>";
+      }
+      return '<div class="page"><a class="back" href="#/activities">' + icon("chevron", "back-ic") + L("Activities", "الأنشطة") + "</a>" +
+        '<section class="card"><h2>' + esc(act.name) + "</h2><p class=\"muted small\">" + esc(act.day || "") + " " + esc(act.time || "") + " · " + esc(act.room || "") +
+        " · " + L("places", "أماكن") + " " + su.length + " / " + (Number(act.capacity) || 0) + "</p>" +
+        (act.description ? '<p class="body-text">' + esc(act.description) + "</p>" : "") +
+        (pupil ? "" : '<div class="tools"><button class="btn ghost sm" data-act-del="' + act.id + '">' + L("Delete activity", "حذف النشاط") + "</button></div>") + action + "</section>" +
+        '<h3 class="sub-label">' + L("Signed up", "المشاركون") + "</h3>" +
+        '<div class="list">' + (rows || '<p class="foot-note">' + L("Nobody signed up yet.", "محدش سجل لسه.") + "</p>") + "</div></div>";
+    }
+    var cards = actList().map(function (act) {
+      var n = actSignups(act.id).length;
+      return '<a class="dept-card" href="#/activities/' + act.id + '"><div class="dept-head"><strong>' + esc(act.name) + "</strong>" +
+        '<span class="muted small">' + esc(act.day || "") + " " + esc(act.time || "") + "</span></div>" +
+        '<div class="dept-stats"><span><b>' + n + "</b> / " + (Number(act.capacity) || 0) + " " + L("signed up", "مسجل") + "</span></div></a>";
+    }).join("");
+    var form = pupil ? "" : '<section class="card"><h3 class="sub-label">' + L("New activity", "نشاط جديد") + "</h3>" +
+      '<form class="user-form" data-form="activity"><div class="uf-grid">' +
+      '<label>' + L("Name", "الاسم") + '<input data-act-f="name"></label>' +
+      '<label>' + L("Day", "اليوم") + '<input data-act-f="day" placeholder="' + esc(L("Sunday", "الأحد")) + '"></label>' +
+      '<label>' + L("Time", "الوقت") + '<input data-act-f="time" placeholder="15:00"></label>' +
+      '<label>' + L("Room", "القاعة") + '<input data-act-f="room"></label>' +
+      '<label>' + L("Places", "الأماكن") + '<input data-act-f="capacity" type="number" min="1" max="200" value="20"></label></div>' +
+      '<label style="display:block;margin-top:8px">' + L("Description", "الوصف") + '<input data-act-f="description"></label>' +
+      '<p class="form-err" id="actErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Create", "إنشاء") + "</button></div></form></section>";
+    return '<div class="page">' + (cards ? '<div class="dept-grid">' + cards + "</div>" : '<p class="foot-note">' + L("No activities yet.", "مفيش أنشطة لسه.") + "</p>") + form + "</div>";
+  }
+  function saveActivity(form) {
+    var v = function (k) { var el = form.querySelector("[data-act-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("actErr");
+    if (!String(v("name")).trim()) { if (err) err.textContent = L("Name is required.", "الاسم مطلوب."); return; }
+    apiPost({ action: "activitySave", name: v("name"), day: v("day"), time: v("time"), room: v("room"), capacity: Number(v("capacity")) || 20, description: v("description") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["activities"], function () { toast(L("Activity created.", "النشاط اتعمل.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+
+  /* ---------- application form ---------- */
+  function appList() {
+    return (D.applications || []).slice().sort(function (x, y) { return String(y.created) < String(x.created) ? -1 : 1; });
+  }
+  function applyScreen() {
+    var staff = session.role === "admin" || session.role === "teacher";
+    var isAdmin = session.role === "admin";
+    var list = appList();
+    var rows = list.map(function (x) {
+      return '<div class="row plain"><span class="avatar sm">' + esc((x.nameEn || "?").slice(0, 2).toUpperCase()) + "</span>" +
+        '<span class="row-main"><strong>' + esc(x.nameEn) + "</strong>" +
+        '<span class="muted small">' + esc(x.yearGroup || "") + " · " + esc(x.guardian || "") + " · " + esc(x.phone || "") + "</span></span>" +
+        '<span class="chip ' + (x.status === "accepted" ? "chip-brand" : "chip-quiet") + '">' + esc(x.status) + "</span>" +
+        (isAdmin ? '<button class="btn ghost sm" data-app-ok="' + x.id + '">' + L("Accept", "قبول") + "</button>" +
+          '<button class="btn ghost sm" data-app-no="' + x.id + '">' + L("Reject", "رفض") + "</button>" : "") + "</div>";
+    }).join("");
+    var form = '<section class="card"><h3 class="sub-label">' + L("Apply for a place", "تقديم لطلب التحاق") + "</h3>" +
+      '<form class="user-form" data-form="apply"><div class="uf-grid">' +
+      '<label>' + L("Student name (English)", "اسم الطالب (إنجليزي)") + '<input data-app-f="nameEn"></label>' +
+      '<label>' + L("Student name (Arabic)", "اسم الطالب (عربي)") + '<input data-app-f="nameAr"></label>' +
+      '<label>' + L("Date of birth", "تاريخ الميلاد") + '<input data-app-f="dob" type="date"></label>' +
+      '<label>' + L("Year group", "الصف") + '<input data-app-f="yearGroup" placeholder="Grade 7"></label>' +
+      '<label>' + L("Parent name", "اسم ولي الأمر") + '<input data-app-f="guardian"></label>' +
+      '<label>' + L("Phone", "التليفون") + '<input data-app-f="phone"></label>' +
+      '<label>' + L("Email", "الإيميل") + '<input data-app-f="email"></label></div>' +
+      '<label style="display:block;margin-top:8px">' + L("Notes", "ملاحظات") + '<input data-app-f="notes"></label>' +
+      '<p class="form-err" id="appErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Submit application", "تقديم الطلب") + "</button></div></form></section>";
+    return '<div class="page">' + (staff ? '<h3 class="sub-label">' + L("Applications", "الطلبات") + " (" + list.length + ")</h3>" +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("No applications yet.", "مفيش طلبات لسه.") + "</p>") + "</div>" : "") + form + "</div>";
+  }
+  function saveApplication(form) {
+    var v = function (k) { var el = form.querySelector("[data-app-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("appErr");
+    if (!String(v("nameEn")).trim()) { if (err) err.textContent = L("Student name is required.", "اسم الطالب مطلوب."); return; }
+    if (err) err.textContent = L("Sending...", "بيتبعت...");
+    apiPost({ action: "applySave", nameEn: v("nameEn"), nameAr: v("nameAr"), dob: v("dob"), yearGroup: v("yearGroup"), guardian: v("guardian"), phone: v("phone"), email: v("email"), notes: v("notes") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["applications"], function () { toast(L("Application sent.", "الطلب اتبعت.")); });
+        else if (err) err.textContent = L("Could not send.", "مش قادر يبعت.");
+      }).catch(function () { if (err) err.textContent = L("Could not send.", "مش قادر يبعت."); });
+  }
+
   /* ---------- users & accounts ---------- */
   function fmtLogin(v) {
     var s0 = String(v || "");
@@ -2512,6 +2649,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.needs = (snap.needs || []).map(function (n) { return { id: n.id, studentId: n.studentId, category: n.category, summary: n.summary, strategies: n.strategies, review: d2(n.review), status: String(n.status || "open"), by: n.by }; });
     out.libraryItems = (snap.libraryItems || []).map(function (x) { return { id: x.id, title: x.title, author: x.author, type: String(x.type || "book"), copies: Number(x.copies) || 1 }; });
     out.libraryLoans = (snap.libraryLoans || []).map(function (x) { return { id: x.id, itemId: x.itemId, studentId: x.studentId, loaned: d2(x.loaned), due: d2(x.due), returned: d2(x.returned) }; });
+    out.resources = (snap.resources || []).map(function (r) { return { id: r.id, title: r.title, type: String(r.type || "link"), subject: r.subject, url: r.url, notes: r.notes, by: r.by }; });
+    out.activities = (snap.activities || []).map(function (x) { return { id: x.id, name: x.name, day: x.day, time: x.time, room: x.room, capacity: Number(x.capacity) || 0, leader: x.leader, description: x.description }; });
+    out.activitySignups = (snap.activitySignups || []).map(function (x) { return { id: x.id, activityId: x.activityId, studentId: x.studentId, when: d2(x.when) }; });
+    out.applications = (snap.applications || []).map(function (x) { return { id: x.id, nameEn: x.nameEn, nameAr: x.nameAr, dob: d2(x.dob), guardian: x.guardian, phone: x.phone, email: x.email, yearGroup: x.yearGroup, status: String(x.status || "new"), notes: x.notes, created: d2(x.created) }; });
     out.accounts = (snap.users || []).map(function (u) {
       return { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr }, email: u.email || '', status: u.status || 'active', lastLogin: fmtLogin(u.lastLogin) };
     });
@@ -2881,6 +3022,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "behaviour") inner = behaviourScreen();
     else if (r.path === "needs") inner = needsScreen();
     else if (r.path === "library") inner = libraryScreen(r.id);
+    else if (r.path === "resources") inner = resourcesScreen();
+    else if (r.path === "activities") inner = activitiesScreen(r.id);
+    else if (r.path === "apply") inner = applyScreen();
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
     else if (r.path === "settings" || r.path === "schooladmin" || r.path === "system") inner = settingsScreen();
     else if (r.path === "attendance") inner = attendanceScreen();
@@ -2897,7 +3041,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -2912,6 +3056,32 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       Array.prototype.forEach.call(el.parentNode.querySelectorAll(".rub-btn"), function (b) { b.classList.remove("is-on"); });
       el.classList.add("is-on");
       apiPost({ action: "rubricScore", rubricId: parts[0], studentId: parts[1], criterion: Number(parts[2]), level: Number(parts[3]) });
+      return;
+    }
+    if (el.hasAttribute("data-res-del")) {
+      apiPost({ action: "resourceDelete", id: el.getAttribute("data-res-del") }).then(function () { refreshSimple(["resources"]); });
+      return;
+    }
+    if (el.hasAttribute("data-act-del")) {
+      if (!window.confirm(L("Delete this activity and its sign-ups?", "تحذف النشاط ومسجلينه؟"))) return;
+      apiPost({ action: "activityDelete", id: el.getAttribute("data-act-del") }).then(function () { refreshSimple(["activities", "activitySignups"]); go("#/activities"); });
+      return;
+    }
+    if (el.hasAttribute("data-act-join")) {
+      apiPost({ action: "activityJoin", activityId: el.getAttribute("data-act-join") }).then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["activitySignups"], function () { toast(L("You are signed up.", "اتسجلت.")); });
+        else toast(L("No places left.", "مفيش أماكن فاضلة."));
+      });
+      return;
+    }
+    if (el.hasAttribute("data-act-cancel")) {
+      apiPost({ action: "activityLeave", activityId: el.getAttribute("data-act-cancel") }).then(function () { refreshSimple(["activitySignups"], function () { toast(L("Place cancelled.", "الاشتراك اتلغى.")); }); });
+      return;
+    }
+    if (el.hasAttribute("data-app-ok") || el.hasAttribute("data-app-no")) {
+      var okId = el.getAttribute("data-app-ok") || el.getAttribute("data-app-no");
+      var st2 = el.hasAttribute("data-app-ok") ? "accepted" : "rejected";
+      apiPost({ action: "applyStatus", id: okId, status: st2 }).then(function () { refreshSimple(["applications"], function () { toast(st2 === "accepted" ? L("Application accepted.", "الطلب اتقبل.") : L("Application rejected.", "الطلب اترفض.")); }); });
       return;
     }
     if (el.hasAttribute("data-bh-del")) {
@@ -3096,6 +3266,12 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       });
       return;
     }
+    var resf = e.target.closest('[data-form="resource"]');
+    if (resf) { e.preventDefault(); saveResource(resf); return; }
+    var actf = e.target.closest('[data-form="activity"]');
+    if (actf) { e.preventDefault(); saveActivity(actf); return; }
+    var appf = e.target.closest('[data-form="apply"]');
+    if (appf) { e.preventDefault(); saveApplication(appf); return; }
     var bhf = e.target.closest('[data-form="behaviour"]');
     if (bhf) { e.preventDefault(); saveBehaviour(bhf); return; }
     var nnf = e.target.closest('[data-form="need"]');
