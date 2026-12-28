@@ -1620,9 +1620,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         '<section class="card"><h2>' + esc(a.name) + '</h2><p class="muted small">' + esc(nm(subjectById((cls || {}).subject) || { en: "", ar: "" })) + " · " +
         esc(nm(fgById((cls || {}).formGroup) || { en: "", ar: "" })) + " · " + esc(a.date) + " · " + (a.type === "external" ? L("External", "خارجي") : L("Internal", "داخلي")) +
         " · " + L("out of", "من") + " " + (Number(a.outOf) || 100) + "</p>" +
-        '<div class="summary"><div class="card"><div class="k">' + L("Entered", "مسجل") + '</div><div class="v">' + st.n + "/" + kids.length + '</div></div>' +
+        (pupil ? "" : '<div class="summary"><div class="card"><div class="k">' + L("Entered", "مسجل") + '</div><div class="v">' + st.n + "/" + kids.length + '</div></div>' +
         '<div class="card"><div class="k">' + L("Average", "المتوسط") + '</div><div class="v">' + (st.avg === null ? "-" : st.avg + "%") + '</div></div>' +
-        '<div class="card"><div class="k">' + L("Top", "الأعلى") + '</div><div class="v">' + (st.top ? st.top.mark : "-") + ' <small>' + esc(st.top ? st.top.name : "") + "</small></div></div></div>" +
+        '<div class="card"><div class="k">' + L("Top", "الأعلى") + '</div><div class="v">' + (st.top ? st.top.mark : "-") + ' <small>' + esc(st.top ? st.top.name : "") + "</small></div></div></div>") +
         (pupil ? "" : '<div class="tools"><button class="btn ghost sm" data-fa-del="' + a.id + '">' + L("Delete assessment", "حذف التقييم") + "</button></div>") + "</section>" +
         '<h3 class="sub-label">' + L("Marks", "الدرجات") + "</h3>" +
         '<div class="list">' + (rows || '<p class="muted small">' + L("No students.", "مفيش طلبة.") + "</p>") + "</div></div>";
