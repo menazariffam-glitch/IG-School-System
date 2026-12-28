@@ -358,6 +358,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   .receipt-card{box-shadow:none;border:none;padding:0}
 }
 
+.inst-line{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.inst-line .chip{font-size:11px;padding:2px 8px}
+
 </style>
 </head>
 <body>
@@ -2288,30 +2291,99 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     var s = studentById(sid);
     return feeList().filter(function (f) { return feeApplies(f, s); });
   }
+  function money(n) { return (Number(n) || 0).toLocaleString("en-US"); }
+
+  /* discounts */
+  function discApplies(d, s, f) {
+    if (!s) return false;
+    if (d.feeId && String(d.feeId) !== String(f.id)) return false;
+    if (d.audience === "student") return String(d.audienceId) === String(s.id);
+    if (d.audience === "fg") return String(d.audienceId) === String(s.formGroup);
+    if (d.audience === "sibling") return String(s.last ? s.last.en : "") === String(d.audienceId || "");
+    return true;
+  }
+  function feeDiscount(sid, f) {
+    var s = studentById(sid), pct = 0, amt = 0, names = [];
+    (D.discounts || []).forEach(function (d) {
+      if (!discApplies(d, s, f)) return;
+      if (d.type === "percent") pct += Number(d.value) || 0;
+      else amt += Number(d.value) || 0;
+      names.push(d.name);
+    });
+    var base = Number(f.amount) || 0;
+    var value = Math.round(base * Math.min(pct, 100) / 100) + amt;
+    if (value > base) value = base;
+    return { value: value, pct: pct, amount: amt, names: names };
+  }
+  function feeNet(sid, f) { return Math.max(0, (Number(f.amount) || 0) - feeDiscount(sid, f).value); }
+
+  /* installments */
+  function feeInsts(f) {
+    var rows = (D.feeInstallments || []).filter(function (x) { return String(x.feeId) === String(f.id); })
+      .sort(function (x, y) { return x.seq - y.seq; });
+    if (!rows.length) return [{ id: f.id + "-1", feeId: f.id, seq: 1, label: L("Full amount", "المبلغ كامل"), due: f.due, amount: Number(f.amount) || 0 }];
+    return rows;
+  }
+  function instStatus(sid, f) {
+    var net = feeNet(sid, f), paid = feePaid(f.id, sid);
+    var rows = feeInsts(f), scale = net / ((Number(f.amount) || 0) || 1), pool = paid, out = [];
+    rows.forEach(function (it) {
+      var want = Math.round((Number(it.amount) || 0) * scale);
+      var got = Math.min(pool, want);
+      pool -= got;
+      var left = want - got;
+      var status = left <= 0 ? "paid" : (got > 0 ? "part" : (it.due && it.due < todayISO() ? "overdue" : "due"));
+      out.push({ inst: it, want: want, paid: got, left: left, status: status });
+    });
+    return out;
+  }
+  function feeLate(sid, f) {
+    var lf = Number(f.lateFee) || 0;
+    if (!lf) return 0;
+    var grace = Number(f.lateDays) || 0;
+    var due = f.due ? new Date(f.due + "T00:00:00") : null;
+    if (!due) return 0;
+    due.setDate(due.getDate() + grace);
+    var today = new Date(todayISO() + "T00:00:00");
+    if (today <= due) return 0;
+    return (feeNet(sid, f) - feePaid(f.id, sid)) > 0 ? lf : 0;
+  }
   function studentBalance(sid) {
-    var due = 0, paid = 0;
+    var due = 0, paid = 0, late = 0, disc = 0;
     studentFees(sid).forEach(function (f) {
       due += Number(f.amount) || 0;
+      disc += feeDiscount(sid, f).value;
+      late += feeLate(sid, f);
       paid += feePaid(f.id, sid);
     });
-    return { due: due, paid: paid, balance: due - paid };
+    return { due: due, paid: paid, discount: disc, late: late, balance: due - disc + late - paid };
   }
-  function money(n) { return (Number(n) || 0).toLocaleString("en-US"); }
   function feeTotals() {
-    var billed = 0, collected = 0;
+    var billed = 0, collected = 0, late = 0, disc = 0;
     feeList().forEach(function (f) {
       feeStudents(f).forEach(function (s) {
         billed += Number(f.amount) || 0;
+        disc += feeDiscount(s.id, f).value;
+        late += feeLate(s.id, f);
         collected += feePaid(f.id, s.id);
       });
     });
-    return { billed: billed, collected: collected, outstanding: billed - collected };
+    return { billed: billed, collected: collected, discount: disc, late: late, outstanding: billed - disc + late - collected };
+  }
+  function instChips(sid, f) {
+    var st = instStatus(sid, f);
+    if (st.length === 1 && !(D.feeInstallments || []).length) return "";
+    return '<div class="inst-line">' + st.map(function (x) {
+      var cls = x.status === "paid" ? "chip-brand" : (x.status === "part" ? "chip-quiet" : (x.status === "overdue" ? "" : "chip-quiet"));
+      return '<span class="chip ' + cls + '">' + esc(x.inst.label || ("#" + x.inst.seq)) + " · " + (x.status === "paid" ? L("paid", "مدفوع") : x.status === "part" ? L("part", "جزئي") : x.status === "overdue" ? L("overdue", "متأخر") : L("due", "مستحق")) + "</span>";
+    }).join("") + "</div>";
   }
   function receiptScreen(pid) {
     var p = (D.payments || []).filter(function (x) { return x.id === pid; })[0];
     if (!p) return '<div class="page"><p class="empty">' + L("Receipt not found.", "الإيصال مش موجود.") + "</p></div>";
     var st = studentById(p.studentId), fee = feeList().filter(function (f) { return f.id === p.feeId; })[0];
     var mth = FEE_METHODS.filter(function (m) { return m[0] === p.method; })[0];
+    var disc = fee && st ? feeDiscount(st.id, fee) : { value: 0 };
     return '<div class="page receipt-page"><div class="no-print tools"><button class="btn primary" data-print="1">' + L("Print receipt", "طباعة الإيصال") + "</button></div>" +
       '<section class="card receipt-card"><div class="rcpt-top"><div><h2>' + esc(L(D.school.nameEn, D.school.nameAr)) + "</h2>" +
       '<p class="muted small">' + L("Fee receipt", "إيصال سداد رسوم") + "</p></div><div class=\"logo\">IG</div></div>" +
@@ -2319,6 +2391,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<div class="rcpt-row"><span>' + L("Date", "التاريخ") + "</span><strong>" + esc(p.date) + "</strong></div>" +
       '<div class="rcpt-row"><span>' + L("Student", "الطالب") + "</span><strong>" + esc(st ? personName(st) : p.studentId) + "</strong></div>" +
       '<div class="rcpt-row"><span>' + L("Fee", "الرسم") + "</span><strong>" + esc(fee ? fee.name : "") + "</strong></div>" +
+      (fee ? '<div class="rcpt-row"><span>' + L("Fee amount", "قيمة الرسم") + "</span><strong>" + money(fee.amount) + " " + L("EGP", "ج.م") + "</strong></div>" : "") +
+      (disc.value > 0 ? '<div class="rcpt-row"><span>' + L("Discount", "الخصم") + "</span><strong>-" + money(disc.value) + " " + L("EGP", "ج.م") + "</strong></div>" : "") +
       '<div class="rcpt-row"><span>' + L("Method", "طريقة الدفع") + "</span><strong>" + esc(mth ? L(mth[1], mth[2]) : p.method) + "</strong></div>" +
       '<div class="rcpt-row"><span>' + L("Amount paid", "المبلغ المدفوع") + '</span><span class="rcpt-amount">' + money(p.amount) + " " + L("EGP", "ج.م") + "</span></div>" +
       '<div class="rcpt-sign"><div>' + L("Parent / guardian", "ولي الأمر") + "</div><div>" + L("School stamp", "ختم المدرسة") + "</div></div>" +
@@ -2330,11 +2404,14 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (pupil) {
       var bal = studentBalance(me.id);
       var rows = studentFees(me.id).map(function (f) {
-        var paid = feePaid(f.id, me.id);
-        var left = (Number(f.amount) || 0) - paid;
+        var d = feeDiscount(me.id, f), net = feeNet(me.id, f), paid = feePaid(f.id, me.id), lf = feeLate(me.id, f);
+        var left = net + lf - paid;
         return '<div class="row plain"><span class="row-main"><strong>' + esc(f.name) + "</strong>" +
-          '<span class="muted small">' + esc(f.term || "") + " · " + L("due", "الاستحقاق") + " " + esc(f.due || "") + "</span></span>" +
-          '<span class="chip ' + (left > 0 ? "" : "chip-brand") + '">' + (left > 0 ? money(left) + " " + L("due", "مستحق") : L("Paid", "مسدد")) + "</span></div>";
+          '<span class="muted small">' + esc(f.term || "") + " · " + L("due", "الاستحقاق") + " " + esc(f.due || "") +
+          (d.value > 0 ? " · " + L("discount", "خصم") + " " + money(d.value) : "") +
+          (lf > 0 ? " · " + L("late fee", "غرامة تأخير") + " " + money(lf) : "") + "</span></span>" +
+          '<span class="chip ' + (left > 0 ? "" : "chip-brand") + '">' + (left > 0 ? money(left) + " " + L("due", "مستحق") : L("Paid", "مسدد")) + "</span></div>" +
+          instChips(me.id, f);
       }).join("");
       var pays = (D.payments || []).filter(function (p) { return String(p.studentId) === String(me.id); }).map(function (p) {
         return '<div class="row plain"><span class="row-main"><strong>' + money(p.amount) + " " + L("EGP", "ج.م") + "</strong>" +
@@ -2342,9 +2419,11 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
           '<button class="btn ghost sm" data-fee-rcpt="' + p.id + '">' + L("Receipt", "إيصال") + "</button></div>";
       }).join("");
       return '<div class="page"><section class="card"><h2>' + L("Fees", "الرسوم") + "</h2>" +
-        '<div class="summary"><div class="card"><div class="k">' + L("Billed", "المطلوب") + '</div><div class="v">' + money(bal.due) + '</div></div>' +
+        '<div class="summary"><div class="card"><div class="k">' + L("Billed", "المطلوب") + '</div><div class="v">' + money(bal.due - bal.discount) + '</div></div>' +
         '<div class="card"><div class="k">' + L("Paid", "المدفوع") + '</div><div class="v">' + money(bal.paid) + '</div></div>' +
-        '<div class="card"><div class="k">' + L("Balance", "الباقي") + '</div><div class="v">' + money(bal.balance) + "</div></div></div></section>" +
+        '<div class="card"><div class="k">' + L("Balance", "الباقي") + '</div><div class="v">' + money(bal.balance) + "</div></div></div>" +
+        (bal.late > 0 ? '<p class="muted small">' + L("Includes a late fee of", "شامل غرامة تأخير") + " " + money(bal.late) + " " + L("EGP", "ج.م") + "</p>" : "") +
+        "</section>" +
         '<h3 class="sub-label">' + L("Your fees", "رسومك") + "</h3>" +
         '<div class="list">' + (rows || '<p class="foot-note">' + L("No fees yet.", "مفيش رسوم لسه.") + "</p>") + "</div>" +
         '<h3 class="sub-label">' + L("Payments", "المدفوعات") + "</h3>" +
@@ -2355,10 +2434,13 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       if (!f) return '<div class="page"><p class="empty">' + L("Fee not found.", "الرسم مش موجود.") + "</p></div>";
       var kids = feeStudents(f);
       var rows2 = kids.map(function (k) {
-        var paid = feePaid(f.id, k.id), left = (Number(f.amount) || 0) - paid;
+        var net = feeNet(k.id, f), paid = feePaid(f.id, k.id), lf = feeLate(k.id, f), d = feeDiscount(k.id, f);
+        var left = net + lf - paid;
         return '<div class="row plain"><span class="avatar sm">' + initials(k) + "</span>" +
           '<span class="row-main"><strong>' + esc(personName(k)) + "</strong>" +
-          '<span class="muted small">' + L("paid", "مدفوع") + " " + money(paid) + " / " + money(f.amount) + "</span></span>" +
+          '<span class="muted small">' + L("paid", "مدفوع") + " " + money(paid) + " / " + money(net) +
+          (d.value > 0 ? " · " + L("discount", "خصم") + " " + money(d.value) : "") +
+          (lf > 0 ? " · " + L("late fee", "غرامة") + " " + money(lf) : "") + "</span>" + instChips(k.id, f) + "</span>" +
           '<span class="chip ' + (left > 0 ? "" : "chip-brand") + '">' + (left > 0 ? money(left) : L("Paid", "مسدد")) + "</span></div>";
       }).join("");
       var pays2 = (D.payments || []).filter(function (p) { return String(p.feeId) === String(f.id); })
@@ -2371,10 +2453,44 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
             '<button class="btn ghost sm" data-fee-rcpt="' + p.id + '">' + L("Receipt", "إيصال") + "</button>" +
             '<button class="btn ghost sm" data-pay-del="' + p.id + '">' + L("Delete", "حذف") + "</button></div>";
         }).join("");
+      var instRows = feeInsts(f).map(function (it) {
+        return '<div class="row plain"><span class="row-main"><strong>' + esc(it.label || ("#" + it.seq)) + "</strong>" +
+          '<span class="muted small">' + L("due", "الاستحقاق") + " " + esc(it.due || "") + "</span></span>" +
+          '<span class="chip chip-quiet">' + money(it.amount) + "</span></div>";
+      }).join("");
+      var hasInst = (D.feeInstallments || []).some(function (x) { return String(x.feeId) === String(f.id); });
+      var instForm = '<section class="card"><h3 class="sub-label">' + L("Installments", "الأقساط") + "</h3>" +
+        '<div class="list">' + instRows + "</div>" +
+        '<form class="user-form" data-form="installments" data-fee="' + f.id + '"><div class="uf-grid">' +
+        '<label>' + L("Number of installments", "عدد الأقساط") + '<input data-inst-f="count" type="number" min="1" max="12" value="3"></label>' +
+        '<label>' + L("First due date", "تاريخ أول قسط") + '<input data-inst-f="firstDue" type="date" value="' + (f.due || todayISO()) + '"></label>' +
+        '<label>' + L("Every (days)", "كل (أيام)") + '<input data-inst-f="interval" type="number" min="1" max="365" value="90"></label></div>' +
+        '<div class="tools"><button class="btn ghost sm" type="submit">' + L("Build schedule", "تكوين جدول الأقساط") + "</button>" +
+        (hasInst ? '<button class="btn ghost sm" type="button" data-inst-clear="' + f.id + '">' + L("Clear schedule", "إلغاء الأقساط") + "</button>" : "") + "</div></form></section>";
+      var discRows = (D.discounts || []).filter(function (d) { return !d.feeId || String(d.feeId) === String(f.id); }).map(function (d) {
+        return '<div class="row plain"><span class="row-main"><strong>' + esc(d.name) + "</strong>" +
+          '<span class="muted small">' + (d.type === "percent" ? d.value + "%" : money(d.value) + " " + L("EGP", "ج.م")) + " · " + esc(d.audience) + "</span></span>" +
+          '<button class="btn ghost sm" data-disc-del="' + d.id + '">' + L("Delete", "حذف") + "</button></div>";
+      }).join("");
+      var discForm = '<section class="card"><h3 class="sub-label">' + L("Discounts", "الخصومات") + "</h3>" +
+        '<div class="list">' + (discRows || '<p class="foot-note">' + L("No discounts yet.", "مفيش خصومات لسه.") + "</p>") + "</div>" +
+        '<form class="user-form" data-form="discount" data-fee="' + f.id + '"><div class="uf-grid">' +
+        '<label>' + L("Name", "الاسم") + '<input data-disc-f="name" placeholder="' + esc(L("Sibling discount", "خصم أشقاء")) + '"></label>' +
+        '<label>' + L("Type", "النوع") + '<select class="select" data-disc-f="type"><option value="percent">' + L("Percent %", "نسبة %") + '</option><option value="amount">' + L("Fixed amount", "مبلغ ثابت") + "</option></select></label>" +
+        '<label>' + L("Value", "القيمة") + '<input data-disc-f="value" type="number" min="1" value="10"></label>' +
+        '<label>' + L("Applies to", "يُطبّق على") + '<select class="select" data-disc-f="audience"><option value="all">' + L("All students", "كل الطلبة") + '</option>' +
+        '<option value="fg">' + L("A form group", "فصل") + '</option><option value="student">' + L("One student", "طالب") + '</option><option value="sibling">' + L("A family (surname)", "عائلة (اسم العائلة)") + "</option></select></label></div>" +
+        '<div class="uf-grid"><label>' + L("Target (form group / student / surname)", "الهدف (فصل / طالب / اسم العائلة)") +
+        '<select class="select" data-disc-f="audienceId"><option value="">' + L("All", "الكل") + "</option>" +
+        D.formGroups.map(function (g) { return '<option value="' + g.id + '">' + esc(nm(g)) + "</option>"; }).join("") +
+        D.students.map(function (k) { return '<option value="' + k.id + '">' + esc(personName(k)) + "</option>"; }).join("") +
+        D.students.map(function (k) { return k.last ? '<option value="' + esc(k.last.en) + '">' + L("Family", "عائلة") + ": " + esc(k.last.en) + "</option>" : ""; }).join("") +
+        "</select></label></div>" +
+        '<div class="tools"><button class="btn primary" type="submit">' + L("Add discount", "إضافة خصم") + "</button></div></form></section>";
       var form = '<section class="card"><h3 class="sub-label">' + L("Record a payment", "تسجيل دفعة") + "</h3>" +
         '<form class="user-form" data-form="payment" data-fee="' + f.id + '"><div class="uf-grid">' +
         '<label>' + L("Student", "الطالب") + '<select class="select" data-pay-f="studentId">' + kids.map(function (k) {
-          var left = (Number(f.amount) || 0) - feePaid(f.id, k.id);
+          var left = feeNet(k.id, f) + feeLate(k.id, f) - feePaid(f.id, k.id);
           return '<option value="' + k.id + '">' + esc(personName(k)) + " · " + L("due", "مستحق") + " " + money(left) + "</option>";
         }).join("") + "</select></label>" +
         '<label>' + L("Amount", "المبلغ") + '<input data-pay-f="amount" type="number" min="1" value="' + (Number(f.amount) || 0) + '"></label>' +
@@ -2385,8 +2501,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         '<p class="form-err" id="payErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Save payment", "حفظ الدفعة") + "</button></div></form></section>";
       return '<div class="page"><a class="back" href="#/finance">' + icon("chevron", "back-ic") + L("Finance", "المالية") + "</a>" +
         '<section class="card"><h2>' + esc(f.name) + "</h2><p class=\"muted small\">" + esc(f.type || "") + " · " + money(f.amount) + " " + L("EGP", "ج.م") +
-        " · " + L("due", "الاستحقاق") + " " + esc(f.due || "") + " · " + kids.length + " " + L("students", "طالب") + "</p>" +
+        " · " + L("due", "الاستحقاق") + " " + esc(f.due || "") + " · " + kids.length + " " + L("students", "طالب") +
+        (Number(f.lateFee) ? " · " + L("late fee", "غرامة تأخير") + " " + money(f.lateFee) + " " + L("after", "بعد") + " " + (Number(f.lateDays) || 0) + " " + L("days", "يوم") : "") + "</p>" +
         '<div class="tools"><button class="btn ghost sm" data-fee-del="' + f.id + '">' + L("Delete fee", "حذف الرسم") + "</button></div></section>" +
+        instForm + discForm +
         '<h3 class="sub-label">' + L("Students", "الطلبة") + "</h3>" +
         '<div class="list">' + (rows2 || '<p class="foot-note">' + L("No students in this fee.", "مفيش طلبة على الرسم ده.") + "</p>") + "</div>" +
         form +
@@ -2409,7 +2527,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       .map(function (x) {
         return '<a class="row" href="#/student/' + x.s.id + '"><span class="avatar sm">' + initials(x.s) + "</span>" +
           '<span class="row-main"><strong>' + esc(personName(x.s)) + "</strong>" +
-          '<span class="muted small">' + esc(nm(fgById(x.s.formGroup) || { en: "", ar: "" })) + " · " + L("paid", "مدفوع") + " " + money(x.b.paid) + "</span></span>" +
+          '<span class="muted small">' + esc(nm(fgById(x.s.formGroup) || { en: "", ar: "" })) + " · " + L("paid", "مدفوع") + " " + money(x.b.paid) +
+          (x.b.late > 0 ? " · " + L("late", "غرامة") + " " + money(x.b.late) : "") + "</span></span>" +
           '<span class="chip">' + money(x.b.balance) + "</span></a>";
       }).join("");
     var form2 = '<section class="card"><h3 class="sub-label">' + L("New fee", "رسم جديد") + "</h3>" +
@@ -2419,13 +2538,17 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<label>' + L("Amount (EGP)", "المبلغ (ج.م)") + '<input data-fee-f="amount" type="number" min="1" value="1000"></label>' +
       '<label>' + L("Due date", "تاريخ الاستحقاق") + '<input data-fee-f="due" type="date" value="' + todayISO() + '"></label>' +
       '<label>' + L("Term", "الترم") + '<input data-fee-f="term" value="Term 2"></label>' +
+      '<label>' + L("Late fee (EGP)", "غرامة تأخير (ج.م)") + '<input data-fee-f="lateFee" type="number" min="0" value="0"></label>' +
+      '<label>' + L("Grace days", "أيام سماح") + '<input data-fee-f="lateDays" type="number" min="0" value="7"></label>' +
       '<label>' + L("Applies to", "يُطبّق على") + '<select class="select" data-fee-f="audience"><option value="all">' + L("All students", "كل الطلبة") + '</option>' +
       D.formGroups.map(function (g) { return '<option value="fg:' + g.id + '">' + esc(nm(g)) + "</option>"; }).join("") + "</select></label></div>" +
       '<p class="form-err" id="feeErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Create fee", "إنشاء الرسم") + "</button></div></form></section>";
     return '<div class="page"><section class="card"><h2>' + L("Finance", "المالية") + "</h2>" +
-      '<div class="summary"><div class="card"><div class="k">' + L("Billed", "المطلوب") + '</div><div class="v">' + money(tot.billed) + '</div></div>' +
+      '<div class="summary"><div class="card"><div class="k">' + L("Billed", "المطلوب") + '</div><div class="v">' + money(tot.billed - tot.discount) + '</div></div>' +
       '<div class="card"><div class="k">' + L("Collected", "المحصّل") + '</div><div class="v">' + money(tot.collected) + '</div></div>' +
-      '<div class="card"><div class="k">' + L("Outstanding", "المتأخر") + '</div><div class="v">' + money(tot.outstanding) + "</div></div></div></section>" +
+      '<div class="card"><div class="k">' + L("Outstanding", "المتأخر") + '</div><div class="v">' + money(tot.outstanding) + "</div></div></div>" +
+      (tot.discount > 0 || tot.late > 0 ? '<p class="muted small">' + L("Discounts", "خصومات") + " " + money(tot.discount) + " · " + L("Late fees", "غرامات تأخير") + " " + money(tot.late) + "</p>" : "") +
+      "</section>" +
       (cards ? '<div class="dept-grid">' + cards + "</div>" : '<p class="foot-note">' + L("No fees yet.", "مفيش رسوم لسه.") + "</p>") +
       '<h3 class="sub-label">' + L("Chasing list", "قائمة المتأخرات") + "</h3>" +
       '<div class="list">' + (owing || '<p class="foot-note">' + L("Nothing outstanding.", "مفيش متأخرات.") + "</p>") + "</div>" +
@@ -2438,7 +2561,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     var aud = String(v("audience") || "all");
     var audType = aud === "all" ? "all" : "fg";
     var audId = aud === "all" ? "" : aud.split(":")[1];
-    apiPost({ action: "feeSave", name: v("name"), type: v("type"), amount: Number(v("amount")) || 0, due: v("due"), term: v("term"), audience: audType, audienceId: audId })
+    apiPost({ action: "feeSave", name: v("name"), type: v("type"), amount: Number(v("amount")) || 0, due: v("due"), term: v("term"), audience: audType, audienceId: audId, lateFee: Number(v("lateFee")) || 0, lateDays: Number(v("lateDays")) || 0 })
       .then(function (res) {
         if (res && res.ok && res.result) refreshSimple(["fees"], function () { toast(L("Fee created.", "الرسم اتعمل.")); });
         else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
@@ -2456,6 +2579,25 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         if (res && res.ok && res.result) refreshSimple(["payments"], function () { toast(L("Payment saved.", "الدفعة اتحفظت.")); });
         else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
       }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+  function saveInstallments(form) {
+    var feeId = form.getAttribute("data-fee");
+    var v = function (k) { var el = form.querySelector("[data-inst-f=" + k + "]"); return el ? el.value : ""; };
+    apiPost({ action: "installmentSave", feeId: feeId, count: Number(v("count")) || 1, firstDue: v("firstDue"), interval: Number(v("interval")) || 30 })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["feeInstallments"], function () { toast(L("Schedule saved.", "جدول الأقساط اتحفظ.")); });
+        else toast(L("Could not save the schedule.", "مش قادر يحفظ الجدول."));
+      }).catch(function () { toast(L("Could not save the schedule.", "مش قادر يحفظ الجدول.")); });
+  }
+  function saveDiscount(form) {
+    var feeId = form.getAttribute("data-fee") || "";
+    var v = function (k) { var el = form.querySelector("[data-disc-f=" + k + "]"); return el ? el.value : ""; };
+    if (!String(v("name")).trim()) { toast(L("Name is required.", "الاسم مطلوب.")); return; }
+    apiPost({ action: "discountSave", name: v("name"), type: v("type"), value: Number(v("value")) || 0, audience: v("audience"), audienceId: v("audienceId"), feeId: feeId })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["discounts"], function () { toast(L("Discount added.", "الخصم اتضاف.")); });
+        else toast(L("Could not save the discount.", "مش قادر يحفظ الخصم."));
+      }).catch(function () { toast(L("Could not save the discount.", "مش قادر يحفظ الخصم.")); });
   }
 
   /* ---------- users & accounts ---------- */
@@ -2859,7 +3001,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.activities = (snap.activities || []).map(function (x) { return { id: x.id, name: x.name, day: x.day, time: x.time, room: x.room, capacity: Number(x.capacity) || 0, leader: x.leader, description: x.description }; });
     out.activitySignups = (snap.activitySignups || []).map(function (x) { return { id: x.id, activityId: x.activityId, studentId: x.studentId, when: d2(x.when) }; });
     out.applications = (snap.applications || []).map(function (x) { return { id: x.id, nameEn: x.nameEn, nameAr: x.nameAr, dob: d2(x.dob), guardian: x.guardian, phone: x.phone, email: x.email, yearGroup: x.yearGroup, status: String(x.status || "new"), notes: x.notes, created: d2(x.created) }; });
-    out.fees = (snap.fees || []).map(function (f) { return { id: f.id, name: f.name, type: String(f.type || "tuition"), amount: Number(f.amount) || 0, term: f.term, due: d2(f.due), audience: String(f.audience || "all"), audienceId: f.audienceId }; });
+    out.fees = (snap.fees || []).map(function (f) { return { id: f.id, name: f.name, type: String(f.type || "tuition"), amount: Number(f.amount) || 0, term: f.term, due: d2(f.due), audience: String(f.audience || "all"), audienceId: f.audienceId, lateFee: Number(f.lateFee) || 0, lateDays: Number(f.lateDays) || 0 }; });
+    out.feeInstallments = (snap.feeInstallments || []).map(function (x) { return { id: x.id, feeId: x.feeId, seq: Number(x.seq) || 1, label: x.label, due: d2(x.due), amount: Number(x.amount) || 0 }; });
+    out.discounts = (snap.discounts || []).map(function (x) { return { id: x.id, name: x.name, type: String(x.type || "percent"), value: Number(x.value) || 0, audience: String(x.audience || "all"), audienceId: x.audienceId, feeId: x.feeId }; });
     out.payments = (snap.payments || []).map(function (p) { return { id: p.id, feeId: p.feeId, studentId: p.studentId, amount: Number(p.amount) || 0, method: String(p.method || "cash"), date: d2(p.date), receipt: p.receipt, note: p.note }; });
     out.accounts = (snap.users || []).map(function (u) {
       return { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr }, email: u.email || '', status: u.status || 'active', lastLogin: fmtLogin(u.lastLogin) };
@@ -3251,7 +3395,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-fee-del],[data-pay-del],[data-fee-rcpt]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -3270,6 +3414,14 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       return;
     }
     if (el.hasAttribute("data-fee-rcpt")) { go("#/receipt/" + el.getAttribute("data-fee-rcpt")); return; }
+    if (el.hasAttribute("data-disc-del")) {
+      apiPost({ action: "discountDelete", id: el.getAttribute("data-disc-del") }).then(function () { refreshSimple(["discounts"]); });
+      return;
+    }
+    if (el.hasAttribute("data-inst-clear")) {
+      apiPost({ action: "installmentDelete", feeId: el.getAttribute("data-inst-clear") }).then(function () { refreshSimple(["feeInstallments"], function () { toast(L("Schedule cleared.", "الأقساط اتلغت.")); }); });
+      return;
+    }
     if (el.hasAttribute("data-pay-del")) {
       apiPost({ action: "paymentDelete", id: el.getAttribute("data-pay-del") }).then(function () { refreshSimple(["payments"]); });
       return;
@@ -3491,6 +3643,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (feef) { e.preventDefault(); saveFee(feef); return; }
     var payf = e.target.closest('[data-form="payment"]');
     if (payf) { e.preventDefault(); savePayment(payf); return; }
+    var instf = e.target.closest('[data-form="installments"]');
+    if (instf) { e.preventDefault(); saveInstallments(instf); return; }
+    var discf = e.target.closest('[data-form="discount"]');
+    if (discf) { e.preventDefault(); saveDiscount(discf); return; }
     var resf = e.target.closest('[data-form="resource"]');
     if (resf) { e.preventDefault(); saveResource(resf); return; }
     var actf = e.target.closest('[data-form="activity"]');
