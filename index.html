@@ -674,7 +674,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.10";
+  var APP_VERSION = "v0.11";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -1126,7 +1126,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<p class="form-err" id="loginErr"></p>' +
       '<button class="btn primary full" type="submit">' + t("signIn") + "</button>" +
       "</form>" +
-      '<a class="btn ghost full apply-link" href="#/apply" data-action="apply-open">' + L("Apply for a place · تقديم طلب التحاق", "تقديم طلب التحاق · Apply for a place") + "</a>" +
+      '<a class="btn ghost full apply-link" href="apply.html">' + L("Apply for a place · تقديم طلب التحاق", "تقديم طلب التحاق · Apply for a place") + "</a>" +
       '<div class="or-sep"><span>' + L("or", "أو") + "</span></div>" +
       '<div class="gsi-host" id="gsiHost"></div>' +
       '<p class="form-err" id="gsiErr"></p>' +
@@ -4706,7 +4706,6 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
     if (a === "close-drawer") { document.body.classList.remove("drawer-open"); return; }
     if (a === "lang") { setLang(lang === "ar" ? "en" : "ar"); return; }
-    if (a === "apply-open") { e.preventDefault(); ui.publicApply = 1; if (location.hash === "#/apply") { render(); window.scrollTo(0, 0); } else { location.hash = "#/apply"; } return; }
     if (a === "signout") { signOut(); return; }
     if (el.hasAttribute("data-rpt")) { ui.rptType = el.getAttribute("data-rpt"); render(); return; }
     if (a === "rpt-pdf") { printReport(); return; }
