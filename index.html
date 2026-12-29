@@ -674,7 +674,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.11";
+  var APP_VERSION = "v0.12";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -871,6 +871,12 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     { id: "alerts", group: "people", en: "Guardian alerts", ar: "تنبيهات أولياء الأمور", icon: "flag", built: true,
       descEn: "Automatic alerts to the guardian when a student is absent or scores below 50 in a subject.",
       descAr: "تنبيهات تلقائية لولي الأمر لما الطالب يغيب أو يجيب أقل من 50 في مادة." },
+    { id: "cover", group: "people", en: "Teacher cover", ar: "تغطية الغياب", icon: "calendar", built: true,
+      descEn: "When a teacher is out, see their lessons for the day and give each one to a teacher who is free at that period.",
+      descAr: "لما مدرس يغيب، شوف حصصه في اليوم ووزّع كل حصة على مدرس فاضي في نفس الحصة." },
+    { id: "homework", group: "learn", en: "Homework", ar: "الواجب", icon: "book", built: true,
+      descEn: "Homework per lesson: set it, see who handed in, follow up the ones who did not, and mark it.",
+      descAr: "واجب لكل حصة: تكتبه، تشوف مين سلّم، تتابع اللي ما سلّمش، وتديه درجة." },
     { id: "examtimetable", group: "assess", en: "Exam timetable", ar: "جدول الامتحانات", icon: "calendar", built: true,
       descEn: "Exam sittings with date, room, committee and invigilators, and a seat number for every student.",
       descAr: "جلسات الامتحان بالتاريخ والقاعة واللجنة والمراقبين، ورقم جلوس لكل طالب." },
@@ -1037,7 +1043,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "examtimetable", "alerts", "bus", "audit", "homework"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "examtimetable", "alerts", "bus", "audit", "homework", "cover"].indexOf(r.path) >= 0) return moduleTitle(r.path);
     if (r.path === "account") return L("Student account", "كشف حساب الطالب");
     if (r.path === "report") return L("Report card", "تقرير الطالب");
     if (r.path === "statement") return L("Subject statement", "بيان المواد");
@@ -3173,6 +3179,99 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
   }
 
+  /* ---------- teacher cover ---------- */
+  function coverDayIndex(dateStr) {
+    var p = String(dateStr || "").split("-");
+    if (p.length !== 3) return -1;
+    var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    var wd = d.getDay();
+    return (wd >= 0 && wd <= 4) ? wd : -1;
+  }
+  function coverLessons(teacherId, di) {
+    var out = [];
+    (D.formGroups || []).forEach(function (fg) {
+      var grid = (D.timetable || {})[fg.id];
+      if (!grid || !grid[di]) return;
+      D.periods.forEach(function (p, pi) {
+        var cell = grid[di][pi];
+        if (cell && String(cell.teacher) === String(teacherId)) out.push({ fgId: fg.id, period: pi + 1, subject: cell.subject, room: cell.room });
+      });
+    });
+    return out.sort(function (a, b) { return a.period - b.period; });
+  }
+  function coverBusy(di, period) {
+    var busy = {};
+    (D.formGroups || []).forEach(function (fg) {
+      var grid = (D.timetable || {})[fg.id];
+      if (!grid || !grid[di]) return;
+      var cell = grid[di][period - 1];
+      if (cell && cell.teacher) busy[String(cell.teacher)] = 1;
+    });
+    return busy;
+  }
+  function coverFor(date, teacherId, period, fgId) {
+    return (D.cover || []).filter(function (c) {
+      return String(c.date) === String(date) && String(c.teacherId) === String(teacherId) && Number(c.period) === Number(period) && String(c.fgId) === String(fgId);
+    })[0] || null;
+  }
+  function coverScreen() {
+    if (isPupilRole()) return '<div class="page"><p class="empty">' + L("Staff only.", "للمدرسين بس.") + "</p></div>";
+    var today = new Date();
+    var todayStr = today.getFullYear() + "-" + ("0" + (today.getMonth() + 1)).slice(-2) + "-" + ("0" + today.getDate()).slice(-2);
+    var date = ui.coverDate || todayStr;
+    var di = coverDayIndex(date);
+    var teachers = (D.staff || []).filter(function (s) { return s.role === "teacher"; }).sort(function (a, b) { return personName(a) < personName(b) ? -1 : 1; });
+    var absent = ui.coverAbsent || (teachers[0] ? teachers[0].id : "");
+    var head = '<div class="page"><h3 class="sub-label">' + L("Teacher cover", "تغطية غياب المدرسين") + "</h3>" +
+      '<p class="muted small">' + L("Pick the day and the teacher who is out. Every lesson they should have taught is listed with the teachers who are free at that period.", "اختار اليوم والمدرس الغايب. كل حصة كان المفروض يديها هتظهر مع المدرسين الفاضيين في نفس الحصة.") + "</p>" +
+      '<section class="card"><div class="uf-grid">' +
+      '<label>' + L("Day", "اليوم") + '<input type="date" value="' + esc(date) + '" data-cover-date></label>' +
+      '<label>' + L("Absent teacher", "المدرس الغايب") + '<select class="select" data-cover-absent>' + teachers.map(function (t) {
+        return '<option value="' + t.id + '"' + (String(t.id) === String(absent) ? " selected" : "") + ">" + esc(personName(t)) + "</option>";
+      }).join("") + "</select></label></div></section>";
+    if (di < 0) return head + '<p class="foot-note">' + L("No lessons on this day (Friday or Saturday).", "مفيش حصص في اليوم ده (الجمعة أو السبت).") + "</p></div>";
+    var lessons = coverLessons(absent, di);
+    var rows = lessons.map(function (ls) {
+      var fg = fgById(ls.fgId), sub = subjectById(ls.subject);
+      var busy = coverBusy(di, ls.period);
+      var free = teachers.filter(function (t) { return String(t.id) !== String(absent) && !busy[String(t.id)]; });
+      var cur = coverFor(date, absent, ls.period, ls.fgId);
+      var opts = '<option value="">' + L("Not covered yet", "لسه مفيش تغطية") + "</option>" + free.map(function (t) {
+        return '<option value="' + t.id + '"' + (cur && String(cur.coverId) === String(t.id) ? " selected" : "") + ">" + esc(personName(t)) + "</option>";
+      }).join("");
+      var pt = D.periods[ls.period - 1] || {};
+      return '<section class="card"><div class="row plain" style="border:0;padding:0"><span class="row-main"><strong>' + L("Period", "الحصة") + " " + ls.period + " · " + esc(nm(fg || { en: ls.fgId, ar: ls.fgId })) + "</strong>" +
+        '<span class="muted small">' + esc(nm(sub || { en: ls.subject, ar: ls.subject })) + " · " + esc((pt.start || "") + "–" + (pt.end || "")) + " · " + esc(ls.room || "") + "</span></span>" +
+        (cur ? '<span class="chip chip-ok">' + L("Covered", "متغطية") + "</span>" : '<span class="chip chip-warn">' + L("Needs cover", "محتاجة تغطية") + "</span>") + "</div>" +
+        '<form class="user-form" data-form="cover" data-date="' + esc(date) + '" data-teacher="' + esc(absent) + '" data-period="' + ls.period + '" data-fg="' + esc(ls.fgId) + '" data-subject="' + esc(ls.subject) + '">' +
+        '<div class="uf-grid"><label>' + L("Covered by", "التغطية لمين") + '<select class="select" data-cover-f="coverId">' + opts + "</select></label></div>" +
+        '<p class="form-err"></p><div class="tools"><button class="btn primary sm" type="submit">' + L("Save cover", "احفظ التغطية") + "</button>" +
+        (cur ? '<button class="btn ghost sm" type="button" data-cover-del="' + cur.id + '">' + L("Clear", "امسح") + "</button>" : "") + "</div></form></section>";
+    }).join("");
+    var saved = (D.cover || []).filter(function (c) { return String(c.date) === String(date); });
+    var savedRows = saved.map(function (c) {
+      var t = staffById(c.teacherId), cv = staffById(c.coverId), fg = fgById(c.fgId);
+      return '<div class="row plain"><span class="row-main"><strong>' + L("Period", "الحصة") + " " + esc(String(c.period)) + " · " + esc(fg ? nm(fg) : c.fgId) + "</strong>" +
+        '<span class="muted small">' + esc(t ? personName(t) : c.teacherId) + " → " + esc(cv ? personName(cv) : c.coverId) + "</span></span>" +
+        '<button class="btn ghost sm" data-cover-del="' + c.id + '">' + L("Clear", "امسح") + "</button></div>";
+    }).join("");
+    return head +
+      (lessons.length ? rows : '<p class="foot-note">' + L("This teacher has no lessons on that day.", "المدرس ده ملهوش حصص في اليوم ده.") + "</p>") +
+      '<h3 class="sub-label">' + L("Cover saved for this day", "التغطيات المسجلة في اليوم ده") + " (" + saved.length + ")</h3>" +
+      '<div class="list">' + (savedRows || '<p class="foot-note">' + L("Nothing saved yet.", "مفيش حاجة متسجلة لسه.") + "</p>") + "</div></div>";
+  }
+  function saveCover(form) {
+    var sel = form.querySelector("[data-cover-f=coverId]");
+    var err = form.querySelector(".form-err");
+    var coverId = sel ? sel.value : "";
+    if (!coverId) { if (err) err.textContent = L("Pick the teacher who covers it.", "اختار المدرس اللي هيغطي."); return; }
+    apiPost({ action: "coverSave", date: form.getAttribute("data-date"), teacherId: form.getAttribute("data-teacher"), period: Number(form.getAttribute("data-period")), fgId: form.getAttribute("data-fg"), subjectId: form.getAttribute("data-subject"), coverId: coverId })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["cover"], function () { toast(L("Cover saved.", "التغطية اتحفظت.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+
   /* ---------- homework ---------- */
   function hwById(id) { return (D.homework || []).filter(function (h) { return String(h.id) === String(id); })[0] || null; }
   function hwSubsFor(id) { return (D.homeworkSubs || []).filter(function (s) { return String(s.homeworkId) === String(id); }); }
@@ -3234,7 +3333,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         var mk = s && s.mark !== "" && s.mark != null ? String(s.mark) : "";
         var cm = s ? String(s.comment || "") : "";
         return '<section class="card"><div class="row plain" style="border:0;padding:0"><span class="row-main"><strong>' + esc(personName(k)) + "</strong>" +
-          '<span class="muted small">' + esc(hwStatusText(s)) + (s && s.text ? " · " + esc(s.text) : "") + (s && s.submittedAt ? " · " + esc(s.submittedAt) : "") + "</span></span>" + hwChip(s) + "</div>" +
+          '<span class="muted small">' + (s && s.text ? esc(s.text) + " · " : "") + (s && s.submittedAt ? esc(s.submittedAt) : "") + "</span></span>" + hwChip(s) + "</div>" +
           '<div class="hw-line"><input class="hw-mark" data-hw-mark-input="' + h.id + "|" + k.id + '" type="number" min="0" max="' + maxM + '" value="' + esc(mk) + '" placeholder="' + L("Mark", "درجة") + '">' +
           '<input class="hw-comment" data-hw-comment-input="' + h.id + "|" + k.id + '" value="' + esc(cm) + '" placeholder="' + L("Comment", "تعليق") + '">' +
           '<button class="btn primary sm" data-hw-mark="' + h.id + "|" + k.id + '">' + L("Save", "احفظ") + "</button></div></section>";
@@ -4267,6 +4366,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.busRiders = (snap.busRiders || []).map(function (x) { return { id: String(x.id || ""), routeId: String(x.routeId || ""), stopId: String(x.stopId || ""), studentId: String(x.studentId || "") }; });
     out.homework = (snap.homework || []).map(function (x) { return { id: String(x.id || ""), classId: String(x.classId || ""), subjectId: String(x.subjectId || ""), date: String(x.date || "").slice(0, 10), title: x.title || "", details: x.details || "", due: String(x.due || "").slice(0, 10), maxMark: Number(x.maxMark) || 0, teacherId: String(x.teacherId || ""), created: String(x.created || ""), by: x.by || "" }; });
     out.homeworkSubs = (snap.homeworkSubs || []).map(function (x) { return { id: String(x.id || ""), homeworkId: String(x.homeworkId || ""), studentId: String(x.studentId || ""), text: x.text || "", submittedAt: String(x.submittedAt || ""), status: String(x.status || "submitted"), mark: (x.mark === "" || x.mark == null) ? "" : String(x.mark), comment: x.comment || "" }; });
+    out.cover = (snap.cover || []).map(function (x) { return { id: String(x.id || ""), date: String(x.date || "").slice(0, 10), teacherId: String(x.teacherId || ""), period: Number(x.period) || 0, fgId: String(x.fgId || ""), subjectId: String(x.subjectId || ""), coverId: String(x.coverId || ""), by: x.by || "", created: String(x.created || "") }; });
     out.alerts = (snap.alerts || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), type: x.type || "", ref: x.ref || "", message: x.message || "", created: String(x.created || ""), read: String(x.read || "") }; });
     out.examCommittees = (snap.examCommittees || []).map(function (x) { return { id: String(x.id || ""), name: x.name || "", room: x.room || "", invigilators: String(x.invigilators || "") }; });
     out.examSittings = (snap.examSittings || []).map(function (x) { return { id: String(x.id || ""), subjectId: String(x.subjectId || ""), board: x.board || "", code: String(x.code || ""), session: String(x.session || ""), date: String(x.date || "").slice(0, 10), start: String(x.start || ""), end: String(x.end || ""), committeeId: String(x.committeeId || "") }; });
@@ -4678,6 +4778,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "examtimetable") inner = examTimetableScreen();
     else if (r.path === "alerts") inner = alertsScreen();
     else if (r.path === "homework") inner = homeworkScreen(r.id);
+    else if (r.path === "cover") inner = coverScreen();
     else if (r.path === "examsitting") inner = examSittingScreen(r.id);
     else if (r.path === "choices") inner = choicesScreen();
     else if (r.path === "statement") inner = statementScreen(r.id);
@@ -4700,7 +4801,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-exp-del],[data-com-del],[data-sit-del],[data-alert-read],[data-remark-ok],[data-remark-no],[data-remark-parent],[data-remark-send],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit],[data-hw-del],[data-hw-open],[data-hw-mark]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-exp-del],[data-com-del],[data-sit-del],[data-alert-read],[data-remark-ok],[data-remark-no],[data-remark-parent],[data-remark-send],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit],[data-hw-del],[data-hw-open],[data-hw-mark],[data-cover-del]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -4760,6 +4861,13 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       return;
     }
     if (a === "apply-again") { ui.applyDone = 0; render(); return; }
+    if (el.hasAttribute("data-cover-del")) {
+      var cvd = el.getAttribute("data-cover-del");
+      apiPost({ action: "coverDelete", id: cvd }).then(function (res) {
+        if (res && res.ok) refreshSimple(["cover"], function () { toast(L("Cover cleared.", "التغطية اتمسحت.")); });
+      });
+      return;
+    }
     if (el.hasAttribute("data-hw-open")) { var hwo = el.getAttribute("data-hw-open"); ui.hwOpen = (String(ui.hwOpen || "") === String(hwo)) ? null : hwo; render(); return; }
     if (el.hasAttribute("data-hw-del")) {
       var hwd = el.getAttribute("data-hw-del");
@@ -5167,6 +5275,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (rcf) { e.preventDefault(); saveReport(rcf); return; }
     var exf = e.target.closest('[data-form="exam"]');
     if (exf) { e.preventDefault(); saveExam(exf); return; }
+    var cvf = e.target.closest('[data-form="cover"]');
+    if (cvf) { e.preventDefault(); saveCover(cvf); return; }
     var hwf = e.target.closest('[data-form="hw"]');
     if (hwf) { e.preventDefault(); saveHomework(hwf); return; }
     var hwsubf = e.target.closest('[data-form="hwsub"]');
@@ -5241,6 +5351,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   document.addEventListener("change", function (e) {
     if (e.target.matches("[data-filter-fg]")) applyFilters();
     if (e.target.matches("[data-fg-pick]")) { ui.fg = e.target.value; render(); }
+    if (e.target.matches("[data-cover-date]")) { ui.coverDate = e.target.value; render(); }
+    if (e.target.matches("[data-cover-absent]")) { ui.coverAbsent = e.target.value; render(); }
     if (e.target.matches("[data-att-fg]")) { ui.attFg = e.target.value; render(); }
     if (e.target.matches("[data-mb-class]")) { ui.mbClass = e.target.value; render(); }
     if (e.target.matches("[data-pl-class]")) { ui.plClass = e.target.value; render(); }
