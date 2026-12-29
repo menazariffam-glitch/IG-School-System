@@ -2695,6 +2695,12 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
 
   /* ---------- transport (bus) ---------- */
+  function fmtWhen(v) {
+    var s = String(v == null ? "" : v);
+    var m = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+    if (m) return m[1] + " " + m[2];
+    return s;
+  }
   function fmtTime(v) {
     var s = String(v == null ? "" : v);
     var m = s.match(/T(\d\d:\d\d)/);
@@ -2733,7 +2739,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       var stopRows = stops.map(function (s) {
         var n = riders.filter(function (x) { return String(x.stopId) === String(s.id); }).length;
         return '<div class="row plain"><span class="row-main"><strong>' + esc(s.name) + "</strong>" +
-          '<span class="muted small">' + esc(L("Pick-up", "الرحلة")) + " " + esc(fmtTime(s.pickup) || "-") + " · " + esc(L("Drop-off", "الرجوع")) + " " + esc(fmtTime(s.dropoff) || "-") + " · " + n + " " + esc(L("students", "طالب")) + "</span></span>" +
+          '<span class="muted small">' + esc(L("Pick-up", "الرحلة")) + " " + esc(fmtTime(s.pickup) || "-") + " · " + esc(L("Drop-off", "الرجوع")) + " " + esc(fmtTime(s.dropoff) || "-") + " · " + n + " " + esc(n === 1 ? L("student", "طالب") : L("students", "طالب")) + "</span></span>" +
           '<button class="btn ghost sm" data-stop-del="' + s.id + '">' + L("Delete", "حذف") + "</button></div>";
       }).join("");
       var riderRows = riders.map(function (x) {
@@ -2826,7 +2832,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (session.role !== "admin") return '<div class="page"><p class="empty">' + L("Admins only.", "للإدارة بس.") + "</p></div>";
     var rows = (D.audit || []).map(function (a) {
       return '<div class="row plain"><span class="row-main"><strong>' + esc(a.action || "") + "</strong>" +
-        '<span class="muted small">' + esc(a.when || "") + " · " + esc(a.user || "") + " (" + esc(a.role || "") + ")" + (a.target ? " · " + esc(a.target) : "") + (a.note ? " · " + esc(a.note) : "") + "</span></span></div>";
+        '<span class="muted small">' + esc(fmtWhen(a.when)) + " · " + esc(a.user || "") + " (" + esc(a.role || "") + ")" + (a.target ? " · " + esc(a.target) : "") + (a.note ? " · " + esc(a.note) : "") + "</span></span></div>";
     }).join("");
     return '<div class="page"><h3 class="sub-label">' + L("Audit log", "سجل التغييرات") + "</h3>" +
       '<p class="muted small">' + L("The last 200 changes saved by staff accounts, newest first.", "آخر 200 تغيير اتحفظ من حسابات الموظفين، الأحدث الأول.") + "</p>" +
