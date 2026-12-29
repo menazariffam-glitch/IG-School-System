@@ -2986,7 +2986,7 @@ var qrcode = function() {
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.17";
+  var APP_VERSION = "v0.18";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -3192,6 +3192,9 @@ var qrcode = function() {
     { id: "cover", group: "people", en: "Teacher cover", ar: "تغطية الغياب", icon: "calendar", built: true,
       descEn: "When a teacher is out, see their lessons for the day and give each one to a teacher who is free at that period.",
       descAr: "لما مدرس يغيب، شوف حصصه في اليوم ووزّع كل حصة على مدرس فاضي في نفس الحصة." },
+    { id: "lessonatt", group: "learn", en: "Lesson attendance", ar: "حضور الحصص", icon: "check", built: true,
+      descEn: "Take the register lesson by lesson: who is present, absent or late in each period, saved as you tap.",
+      descAr: "سجّل الحضور حصة حصة: مين حاضر وغايب ومتأخر في كل حصة، وبيتحفظ أول ما تدوس." },
     { id: "homework", group: "learn", en: "Homework", ar: "الواجب", icon: "book", built: true,
       descEn: "Homework per lesson: set it, see who handed in, follow up the ones who did not, and mark it.",
       descAr: "واجب لكل حصة: تكتبه، تشوف مين سلّم، تتابع اللي ما سلّمش، وتديه درجة." },
@@ -3361,7 +3364,7 @@ var qrcode = function() {
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "examtimetable", "alerts", "bus", "audit", "homework", "cover", "studentcard", "backup"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "examtimetable", "alerts", "bus", "audit", "homework", "cover", "studentcard", "backup", "lessonatt"].indexOf(r.path) >= 0) return moduleTitle(r.path);
     if (r.path === "account") return L("Student account", "كشف حساب الطالب");
     if (r.path === "report") return L("Report card", "تقرير الطالب");
     if (r.path === "statement") return L("Subject statement", "بيان المواد");
@@ -5503,6 +5506,99 @@ var qrcode = function() {
       }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
   }
 
+  /* ---------- attendance per lesson ---------- */
+  function laKey(date, period, fgId, studentId) { return String(date) + "|" + Number(period) + "|" + String(fgId) + "|" + String(studentId); }
+  function laMap() {
+    var m = {};
+    (D.lessonAtt || []).forEach(function (r) { m[laKey(r.date, r.period, r.fgId, r.studentId)] = String(r.state || ""); });
+    return m;
+  }
+  function laStateLabel(s) {
+    if (s === "A") return L("Absent", "غايب");
+    if (s === "L") return L("Late", "متأخر");
+    if (s === "P") return L("Present", "حاضر");
+    return L("Not marked", "مش متسجل");
+  }
+  function lessonAttScreen() {
+    if (isPupilRole()) {
+      var st = studentById(session.personId);
+      var rows = (D.lessonAtt || []).filter(function (r) { return String(r.studentId) === String(session.personId); })
+        .sort(function (a, b) { return String(a.date) < String(b.date) ? 1 : -1; }).slice(0, 60)
+        .map(function (r) {
+          var sub = subjectById(r.subjectId);
+          return '<div class="row plain"><span class="row-main"><strong>' + esc(String(r.date).slice(0, 10)) + " · " + L("Period", "الحصة") + " " + esc(String(r.period)) + "</strong>" +
+            '<span class="muted small">' + esc(nm(sub || { en: r.subjectId, ar: r.subjectId })) + "</span></span>" +
+            '<span class="chip ' + (r.state === "A" ? "chip-warn" : r.state === "L" ? "chip-quiet" : "chip-ok") + '">' + esc(laStateLabel(r.state)) + "</span></div>";
+        }).join("");
+      return '<div class="page"><h3 class="sub-label">' + L("Lesson attendance", "حضور الحصص") + "</h3>" +
+        '<div class="list">' + (rows || '<p class="foot-note">' + L("Nothing recorded yet.", "مفيش تسجيل لسه.") + "</p>") + "</div></div>";
+    }
+    var today = new Date();
+    var todayStr = today.getFullYear() + "-" + ("0" + (today.getMonth() + 1)).slice(-2) + "-" + ("0" + today.getDate()).slice(-2);
+    var date = ui.laDate || todayStr;
+    var fgs = (D.formGroups || []);
+    var fgId = ui.laFg || (fgs[0] ? fgs[0].id : "");
+    var period = Number(ui.laPeriod) || 1;
+    var di = coverDayIndex(date);
+    var subjId = "";
+    if (di >= 0) { var cell = ((D.timetable || {})[fgId] || [])[di] || []; var c0 = cell[period - 1]; if (c0) subjId = c0.subject; }
+    var m = laMap();
+    var kids = (D.students || []).filter(function (s) { return String(s.formGroup) === String(fgId); }).sort(function (a, b) { return personName(a) < personName(b) ? -1 : 1; });
+    var marked = kids.filter(function (k) { return m[laKey(date, period, fgId, k.id)]; }).length;
+    var rows = kids.map(function (k) {
+      var cur = m[laKey(date, period, fgId, k.id)] || "";
+      var btn = function (code, cls) {
+        return '<button class="btn ' + (cur === code ? "primary" : "ghost") + ' sm" data-la-set="' + esc(k.id) + "|" + code + '">' + esc(laStateLabel(code)) + "</button>";
+      };
+      return '<div class="row plain"><span class="row-main"><strong>' + esc(personName(k)) + "</strong></span>" + btn("P") + btn("A") + btn("L") + "</div>";
+    }).join("");
+    var sub = subjectById(subjId);
+    return '<div class="page"><h3 class="sub-label">' + L("Lesson attendance", "حضور الحصص") + "</h3>" +
+      '<p class="muted small">' + L("Mark the register for one lesson at a time. Each tap saves straight away.", "سجّل الحضور حصة حصة. كل ضغطة بتتحفظ على طول.") + "</p>" +
+      '<section class="card"><div class="uf-grid">' +
+      '<label>' + L("Day", "اليوم") + '<input type="date" value="' + esc(date) + '" data-la-date></label>' +
+      '<label>' + L("Class", "الفصل") + '<select class="select" data-la-fg>' + fgs.map(function (f) {
+        return '<option value="' + f.id + '"' + (String(f.id) === String(fgId) ? " selected" : "") + ">" + esc(nm(f)) + "</option>";
+      }).join("") + "</select></label>" +
+      '<label>' + L("Period", "الحصة") + '<select class="select" data-la-period>' + D.periods.map(function (p) {
+        return '<option value="' + p.n + '"' + (Number(p.n) === period ? " selected" : "") + ">" + p.n + " · " + p.start + "–" + p.end + "</option>";
+      }).join("") + "</select></label></div>" +
+      '<p class="muted small">' + (sub ? L("Timetabled subject", "المادة في الجدول") + ": " + esc(nm(sub)) : L("No lesson in the timetable for this class at this period.", "مفيش حصة للمادة في الجدول للفصل ده في الحصة دي.")) + "</p>" +
+      '<div class="tools"><button class="btn ghost sm" data-action="la-all">' + L("Mark everyone present", "الكل حاضر") + "</button></div></section>" +
+      (di < 0 ? '<p class="foot-note">' + L("No lessons on this day (Friday or Saturday).", "مفيش حصص في اليوم ده (الجمعة أو السبت).") + "</p>" : "") +
+      '<p class="muted small">' + L("Marked", "متسجل") + ": " + marked + " / " + kids.length + "</p>" +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("No students in this class.", "مفيش طلبة في الفصل.") + "</p>") + "</div></div>";
+  }
+  function saveLessonAtt(spec) {
+    var p = String(spec).split("|");
+    var date = ui.laDate || new Date().toISOString().slice(0, 10);
+    var fgId = ui.laFg || (D.formGroups[0] || {}).id;
+    var period = Number(ui.laPeriod) || 1;
+    var di = coverDayIndex(date);
+    var subjId = "";
+    if (di >= 0) { var cell = ((D.timetable || {})[fgId] || [])[di] || []; var c0 = cell[period - 1]; if (c0) subjId = c0.subject; }
+    apiPost({ action: "lessonAttSave", date: date, period: period, fgId: fgId, subjectId: subjId, studentId: p[0], state: p[1] })
+      .then(function (res) {
+        if (res && res.ok) refreshSimple(["lessonAtt"], function () {});
+        else toast(L("Could not save.", "مش قادر يحفظ."));
+      }).catch(function () { toast(L("Could not save.", "مش قادر يحفظ.")); });
+  }
+  function markAllPresent() {
+    var date = ui.laDate || new Date().toISOString().slice(0, 10);
+    var fgId = ui.laFg || (D.formGroups[0] || {}).id;
+    var period = Number(ui.laPeriod) || 1;
+    var di = coverDayIndex(date);
+    var subjId = "";
+    if (di >= 0) { var cell = ((D.timetable || {})[fgId] || [])[di] || []; var c0 = cell[period - 1]; if (c0) subjId = c0.subject; }
+    var kids = (D.students || []).filter(function (s) { return String(s.formGroup) === String(fgId); });
+    var i = 0;
+    (function step() {
+      if (i >= kids.length) { refreshSimple(["lessonAtt"], function () { toast(L("Everyone marked present.", "الكل اتسجل حاضر.")); }); return; }
+      var k = kids[i++];
+      apiPost({ action: "lessonAttSave", date: date, period: period, fgId: fgId, subjectId: subjId, studentId: k.id, state: "P" }).then(step).catch(step);
+    })();
+  }
+
   /* ---------- backup and export ---------- */
   function backupStamp() {
     var d = new Date();
@@ -6809,6 +6905,7 @@ var qrcode = function() {
     out.busRiders = (snap.busRiders || []).map(function (x) { return { id: String(x.id || ""), routeId: String(x.routeId || ""), stopId: String(x.stopId || ""), studentId: String(x.studentId || "") }; });
     out.homework = (snap.homework || []).map(function (x) { return { id: String(x.id || ""), classId: String(x.classId || ""), subjectId: String(x.subjectId || ""), date: String(x.date || "").slice(0, 10), title: x.title || "", details: x.details || "", due: String(x.due || "").slice(0, 10), maxMark: Number(x.maxMark) || 0, teacherId: String(x.teacherId || ""), created: String(x.created || ""), by: x.by || "" }; });
     out.homeworkSubs = (snap.homeworkSubs || []).map(function (x) { return { id: String(x.id || ""), homeworkId: String(x.homeworkId || ""), studentId: String(x.studentId || ""), text: x.text || "", submittedAt: String(x.submittedAt || ""), status: String(x.status || "submitted"), mark: (x.mark === "" || x.mark == null) ? "" : String(x.mark), comment: x.comment || "" }; });
+    out.lessonAtt = (snap.lessonAtt || []).map(function (x) { return { id: String(x.id || ""), date: String(x.date || "").slice(0, 10), period: Number(x.period) || 0, fgId: String(x.fgId || ""), subjectId: String(x.subjectId || ""), studentId: String(x.studentId || ""), state: String(x.state || "") }; });
     out.cover = (snap.cover || []).map(function (x) { return { id: String(x.id || ""), date: String(x.date || "").slice(0, 10), teacherId: String(x.teacherId || ""), period: Number(x.period) || 0, fgId: String(x.fgId || ""), subjectId: String(x.subjectId || ""), coverId: String(x.coverId || ""), by: x.by || "", created: String(x.created || "") }; });
     out.alerts = (snap.alerts || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), type: x.type || "", ref: x.ref || "", message: x.message || "", created: String(x.created || ""), read: String(x.read || "") }; });
     out.examCommittees = (snap.examCommittees || []).map(function (x) { return { id: String(x.id || ""), name: x.name || "", room: x.room || "", invigilators: String(x.invigilators || "") }; });
@@ -7225,6 +7322,7 @@ var qrcode = function() {
     else if (r.path === "cover") inner = coverScreen();
     else if (r.path === "studentcard") inner = studentCardScreen(r.id);
     else if (r.path === "backup") inner = backupScreen();
+    else if (r.path === "lessonatt") inner = lessonAttScreen();
     else if (r.path === "examsitting") inner = examSittingScreen(r.id);
     else if (r.path === "choices") inner = choicesScreen();
     else if (r.path === "statement") inner = statementScreen(r.id);
@@ -7247,7 +7345,7 @@ var qrcode = function() {
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-exp-del],[data-com-del],[data-sit-del],[data-alert-read],[data-remark-ok],[data-remark-no],[data-remark-parent],[data-remark-send],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit],[data-hw-del],[data-hw-open],[data-hw-mark],[data-cover-del]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-exp-del],[data-com-del],[data-sit-del],[data-alert-read],[data-remark-ok],[data-remark-no],[data-remark-parent],[data-remark-send],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit],[data-hw-del],[data-hw-open],[data-hw-mark],[data-cover-del],[data-la-set]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -7308,7 +7406,9 @@ var qrcode = function() {
     }
     if (a === "apply-again") { ui.applyDone = 0; render(); return; }
     if (a === "backup-json") { runBackup("json"); return; }
+    if (a === "la-all") { markAllPresent(); return; }
     if (a === "backup-xls") { runBackup("xls"); return; }
+    if (el.hasAttribute("data-la-set")) { saveLessonAtt(el.getAttribute("data-la-set")); return; }
     if (el.hasAttribute("data-cover-del")) {
       var cvd = el.getAttribute("data-cover-del");
       apiPost({ action: "coverDelete", id: cvd }).then(function (res) {
@@ -7800,6 +7900,9 @@ var qrcode = function() {
     if (e.target.matches("[data-filter-fg]")) applyFilters();
     if (e.target.matches("[data-fg-pick]")) { ui.fg = e.target.value; render(); }
     if (e.target.matches("[data-cover-date]")) { ui.coverDate = e.target.value; render(); }
+    if (e.target.matches("[data-la-date]")) { ui.laDate = e.target.value; render(); }
+    if (e.target.matches("[data-la-fg]")) { ui.laFg = e.target.value; render(); }
+    if (e.target.matches("[data-la-period]")) { ui.laPeriod = Number(e.target.value) || 1; render(); }
     if (e.target.matches("[data-card-student]")) { ui.cardStudent = e.target.value; render(); }
     if (e.target.matches("[data-cover-absent]")) { ui.coverAbsent = e.target.value; render(); }
     if (e.target.matches("[data-att-fg]")) { ui.attFg = e.target.value; render(); }
