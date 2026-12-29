@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.21";
+  var APP_VERSION = "v0.22";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -2610,6 +2610,12 @@
   }
 
   /* ---------- guardian and teacher meeting booking ---------- */
+  function hhmm(v) {
+    var s = String(v == null ? "" : v);
+    var m = s.match(/(\d{2}):(\d{2})/);
+    if (m) return m[1] + ":" + m[2];
+    return s;
+  }
   function meetSlots(m) {
     var out = [];
     function mins(s) { var p = String(s || "").split(":"); return (Number(p[0]) || 0) * 60 + (Number(p[1]) || 0); }
@@ -4382,9 +4388,9 @@
     out.homework = (snap.homework || []).map(function (x) { return { id: String(x.id || ""), classId: String(x.classId || ""), subjectId: String(x.subjectId || ""), date: String(x.date || "").slice(0, 10), title: x.title || "", details: x.details || "", due: String(x.due || "").slice(0, 10), maxMark: Number(x.maxMark) || 0, teacherId: String(x.teacherId || ""), created: String(x.created || ""), by: x.by || "" }; });
     out.homeworkSubs = (snap.homeworkSubs || []).map(function (x) { return { id: String(x.id || ""), homeworkId: String(x.homeworkId || ""), studentId: String(x.studentId || ""), text: x.text || "", submittedAt: String(x.submittedAt || ""), status: String(x.status || "submitted"), mark: (x.mark === "" || x.mark == null) ? "" : String(x.mark), comment: x.comment || "" }; });
     out.lessonAtt = (snap.lessonAtt || []).map(function (x) { return { id: String(x.id || ""), date: String(x.date || "").slice(0, 10), period: Number(x.period) || 0, fgId: String(x.fgId || ""), subjectId: String(x.subjectId || ""), studentId: String(x.studentId || ""), state: String(x.state || "") }; });
-    out.meetings = (snap.meetings || []).map(function (x) { return { id: String(x.id || ""), title: x.title || "", date: String(x.date || "").slice(0, 10), teacherId: String(x.teacherId || ""), fgId: String(x.fgId || ""), start: String(x.start || ""), end: String(x.end || ""), slotMin: Number(x.slotMin) || 10, location: x.location || "", status: String(x.status || "open") }; });
+    out.meetings = (snap.meetings || []).map(function (x) { return { id: String(x.id || ""), title: x.title || "", date: String(x.date || "").slice(0, 10), teacherId: String(x.teacherId || ""), fgId: String(x.fgId || ""), start: hhmm(x.start), end: hhmm(x.end), slotMin: Number(x.slotMin) || 10, location: x.location || "", status: String(x.status || "open") }; });
     out.meetingBookings = (snap.meetingBookings || []).map(function (x) { return { id: String(x.id || ""), meetingId: String(x.meetingId || ""), slot: String(x.slot || ""), studentId: String(x.studentId || ""), by: x.by || "", note: x.note || "", status: String(x.status || "booked") }; });
-    out.exitPermits = (snap.exitPermits || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), date: String(x.date || "").slice(0, 10), timeOut: String(x.timeOut || ""), reason: x.reason || "", guardian: Number(x.guardian) ? 1 : 0, by: x.by || "", status: String(x.status || "open") }; });
+    out.exitPermits = (snap.exitPermits || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), date: String(x.date || "").slice(0, 10), timeOut: hhmm(x.timeOut), reason: x.reason || "", guardian: Number(x.guardian) ? 1 : 0, by: x.by || "", status: String(x.status || "open") }; });
     out.cover = (snap.cover || []).map(function (x) { return { id: String(x.id || ""), date: String(x.date || "").slice(0, 10), teacherId: String(x.teacherId || ""), period: Number(x.period) || 0, fgId: String(x.fgId || ""), subjectId: String(x.subjectId || ""), coverId: String(x.coverId || ""), by: x.by || "", created: String(x.created || "") }; });
     out.alerts = (snap.alerts || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), type: x.type || "", ref: x.ref || "", message: x.message || "", created: String(x.created || ""), read: String(x.read || "") }; });
     out.examCommittees = (snap.examCommittees || []).map(function (x) { return { id: String(x.id || ""), name: x.name || "", room: x.room || "", invigilators: String(x.invigilators || "") }; });
