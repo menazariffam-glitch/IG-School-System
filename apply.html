@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Application for a place · IG School System</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root{--brand:#0f766e;--ink:#0f172a;--muted:#64748b;--line:#e2e8e6;--bg:#f6f8f7}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+  .wrap{max-width:640px;margin:0 auto;padding:16px 14px 40px}
+  .head{display:flex;align-items:center;gap:10px;margin:6px 0 14px}
+  .crest{width:44px;height:44px;border-radius:12px;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;letter-spacing:.5px}
+  .title{flex:1;display:flex;flex-direction:column;line-height:1.25}
+  .title strong{font-size:1.05rem}
+  .title span{color:var(--muted);font-size:.85rem}
+  .lang{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;font:inherit;color:inherit;cursor:pointer}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  h2{margin:0 0 12px;font-size:1.05rem;letter-spacing:.02em;text-transform:uppercase;color:var(--brand)}
+  .grid{display:grid;grid-template-columns:1fr;gap:10px}
+  @media(min-width:620px){.grid{grid-template-columns:1fr 1fr}}
+  label{display:block;font-size:.82rem;color:var(--muted);margin-bottom:4px}
+  input,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;font:inherit;background:#fff;color:inherit}
+  input:focus,select:focus{outline:2px solid rgba(15,118,110,.35);border-color:var(--brand)}
+  .full{grid-column:1/-1}
+  .btn{margin-top:14px;width:100%;padding:14px;border:0;border-radius:12px;background:var(--brand);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+  .btn[disabled]{opacity:.6}
+  .err{margin:10px 0 0;color:#b91c1c;font-size:.9rem;min-height:1.2em}
+  .note{margin:14px 0 0;color:var(--muted);font-size:.85rem}
+  .ok{margin:0 0 10px;font-size:1.2rem;font-weight:700;color:var(--brand)}
+  .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+  .foot{margin-top:16px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div class="crest">IG</div>
+    <div class="title"><strong id="schoolName">IG School System</strong><span id="subtitle">Application for a place</span></div>
+    <button class="lang" id="langBtn" type="button">ع</button>
+  </div>
+
+  <section class="card" id="formCard">
+    <h2 id="formTitle">Applicant</h2>
+    <form id="applyForm" novalidate>
+      <div class="grid">
+        <div><label id="l_nameEn">Student name (English)</label><input id="nameEn" autocomplete="off" required></div>
+        <div><label id="l_nameAr">Student name (Arabic)</label><input id="nameAr" autocomplete="off"></div>
+        <div><label id="l_dob">Date of birth</label><input id="dob" type="date"></div>
+        <div><label id="l_year">Year group</label>
+          <select id="yearGroup">
+            <option value="Grade 7">Grade 7</option>
+            <option value="Grade 8">Grade 8</option>
+            <option value="Grade 9">Grade 9</option>
+            <option value="Grade 10">Grade 10</option>
+            <option value="Grade 11">Grade 11</option>
+            <option value="Grade 12">Grade 12</option>
+          </select>
+        </div>
+        <div><label id="l_guardian">Parent name</label><input id="guardian" autocomplete="off"></div>
+        <div><label id="l_phone">Phone</label><input id="phone" type="tel" inputmode="tel" autocomplete="off" required></div>
+        <div class="full"><label id="l_email">Email</label><input id="email" type="email" autocomplete="off"></div>
+        <div class="full"><label id="l_notes">Notes</label><input id="notes"></div>
+      </div>
+      <input id="hp" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p class="err" id="err"></p>
+      <button class="btn" id="sendBtn" type="submit">Send application</button>
+    </form>
+    <p class="note" id="note">This page only sends an application. It does not show any school data.</p>
+  </section>
+
+  <section class="card" id="doneCard" hidden>
+    <p class="ok" id="doneTitle">Thank you</p>
+    <p id="doneBody">Your application was received. The school will contact you on the phone number you gave.</p>
+    <button class="btn" id="againBtn" type="button">Send another application</button>
+  </section>
+
+  <p class="foot">IG School System</p>
+</div>
+
+<script>
+(function () {
+  var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
+  var lang = "en";
+  try { if (localStorage.getItem("igs.applyLang") === "ar") lang = "ar"; } catch (e) {}
+
+  var T = {
+    en: {
+      school: "IG School System", subtitle: "Application for a place", title: "Applicant",
+      nameEn: "Student name (English)", nameAr: "Student name (Arabic)", dob: "Date of birth",
+      year: "Year group", guardian: "Parent name", phone: "Phone", email: "Email", notes: "Notes",
+      send: "Send application", sending: "Sending...", note: "This page only sends an application. It does not show any school data.",
+      doneTitle: "Thank you", doneBody: "Your application was received. The school will contact you on the phone number you gave.",
+      again: "Send another application", reqName: "Student name is required.", reqPhone: "Phone number is required.",
+      fail: "Could not send. Please try again.", dup: "This phone number already has an application. The school will contact you.",
+      busy: "Too many applications right now. Please try again later.", toggle: "ع"
+    },
+    ar: {
+      school: "IG School System", subtitle: "طلب التحاق", title: "بيانات المتقدم",
+      nameEn: "اسم الطالب (إنجليزي)", nameAr: "اسم الطالب (عربي)", dob: "تاريخ الميلاد",
+      year: "الصف", guardian: "اسم ولي الأمر", phone: "التليفون", email: "الإيميل", notes: "ملاحظات",
+      send: "ابعت الطلب", sending: "بيتبعت...", note: "الصفحة دي بتبعت طلب بس، ومش بتوري أي بيانات مدرسة.",
+      doneTitle: "شكرًا", doneBody: "طلبك وصل. المدرسة هتتواصل معاك على الرقم اللي كتبته.",
+      again: "تقديم طلب تاني", reqName: "اسم الطالب مطلوب.", reqPhone: "رقم التليفون مطلوب.",
+      fail: "مش قادر يبعت. جرّب تاني.", dup: "الرقم ده قدّم قبل كده. المدرسة هتتواصل معاك.",
+      busy: "فيه طلبات كتير دلوقتي. جرّب بعد شوية.", toggle: "EN"
+    }
+  };
+
+  function $(id) { return document.getElementById(id); }
+
+  function apply() {
+    var t = T[lang];
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    $("subtitle").textContent = t.subtitle;
+    $("formTitle").textContent = t.title;
+    $("l_nameEn").textContent = t.nameEn;
+    $("l_nameAr").textContent = t.nameAr;
+    $("l_dob").textContent = t.dob;
+    $("l_year").textContent = t.year;
+    $("l_guardian").textContent = t.guardian;
+    $("l_phone").textContent = t.phone;
+    $("l_email").textContent = t.email;
+    $("l_notes").textContent = t.notes;
+    $("sendBtn").textContent = t.send;
+    $("note").textContent = t.note;
+    $("doneTitle").textContent = t.doneTitle;
+    $("doneBody").textContent = t.doneBody;
+    $("againBtn").textContent = t.again;
+    $("langBtn").textContent = t.toggle;
+    $("err").textContent = "";
+  }
+
+  $("langBtn").addEventListener("click", function () {
+    lang = lang === "ar" ? "en" : "ar";
+    try { localStorage.setItem("igs.applyLang", lang); } catch (e) {}
+    apply();
+  });
+
+  $("againBtn").addEventListener("click", function () {
+    $("applyForm").reset();
+    $("doneCard").hidden = true;
+    $("formCard").hidden = false;
+    $("err").textContent = "";
+  });
+
+  function val(id) { var el = $(id); return el ? String(el.value || "").trim() : ""; }
+
+  $("applyForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var t = T[lang];
+    var nameEn = val("nameEn"), phone = val("phone");
+    if (!nameEn) { $("err").textContent = t.reqName; return; }
+    if (phone.replace(/[^0-9]/g, "").length < 8) { $("err").textContent = t.reqPhone; return; }
+    var btn = $("sendBtn");
+    btn.disabled = true;
+    btn.textContent = t.sending;
+    $("err").textContent = "";
+    fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "applySave", nameEn: nameEn, nameAr: val("nameAr"), dob: val("dob"),
+        yearGroup: val("yearGroup"), guardian: val("guardian"), phone: phone,
+        email: val("email"), notes: val("notes"), hp: val("hp")
+      })
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      btn.disabled = false;
+      btn.textContent = t.send;
+      if (res && res.ok) {
+        $("formCard").hidden = true;
+        $("doneCard").hidden = false;
+        return;
+      }
+      var msg = t.fail;
+      if (res && res.error === "duplicate") msg = t.dup;
+      if (res && res.error === "busy") msg = t.busy;
+      $("err").textContent = msg;
+    }).catch(function () {
+      btn.disabled = false;
+      btn.textContent = t.send;
+      $("err").textContent = t.fail;
+    });
+  });
+
+  apply();
+})();
+</script>
+</body>
+</html>
