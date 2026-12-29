@@ -2986,7 +2986,7 @@ var qrcode = function() {
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.14";
+  var APP_VERSION = "v0.17";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -3183,6 +3183,9 @@ var qrcode = function() {
     { id: "alerts", group: "people", en: "Guardian alerts", ar: "تنبيهات أولياء الأمور", icon: "flag", built: true,
       descEn: "Automatic alerts to the guardian when a student is absent or scores below 50 in a subject.",
       descAr: "تنبيهات تلقائية لولي الأمر لما الطالب يغيب أو يجيب أقل من 50 في مادة." },
+    { id: "backup", group: "admin", en: "Backup and export", ar: "نسخة احتياطية", icon: "download", built: true,
+      descEn: "Download everything the school has saved, as a JSON backup or as an Excel workbook with one sheet per table.",
+      descAr: "نزّل كل اللي المدرسة حفظته، نسخة JSON أو ملف إكسل فيه شيت لكل جدول." },
     { id: "studentcard", group: "people", en: "Student card", ar: "كارت الطالب", icon: "badge", built: true,
       descEn: "A printable card for every student with a QR code carrying the student ID, for marking attendance.",
       descAr: "كارت لكل طالب يتطبع وفيه كود QR برقم الطالب، لتسجيل الحضور." },
@@ -3358,7 +3361,7 @@ var qrcode = function() {
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "examtimetable", "alerts", "bus", "audit", "homework", "cover", "studentcard"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "examtimetable", "alerts", "bus", "audit", "homework", "cover", "studentcard", "backup"].indexOf(r.path) >= 0) return moduleTitle(r.path);
     if (r.path === "account") return L("Student account", "كشف حساب الطالب");
     if (r.path === "report") return L("Report card", "تقرير الطالب");
     if (r.path === "statement") return L("Subject statement", "بيان المواد");
@@ -3447,10 +3450,10 @@ var qrcode = function() {
       '<p class="form-err" id="loginErr"></p>' +
       '<button class="btn primary full" type="submit">' + t("signIn") + "</button>" +
       "</form>" +
-      '<a class="btn ghost full apply-link" href="apply.html">' + L("Apply for a place · تقديم طلب التحاق", "تقديم طلب التحاق · Apply for a place") + "</a>" +
       '<div class="or-sep"><span>' + L("or", "أو") + "</span></div>" +
       '<div class="gsi-host" id="gsiHost"></div>' +
       '<p class="form-err" id="gsiErr"></p>' +
+      '<a class="btn ghost full apply-link" href="apply.html">' + L("Apply for a place · تقديم طلب التحاق", "تقديم طلب التحاق · Apply for a place") + "</a>" +
       '<p class="foot-note" style="text-align:center;margin-top:6px">' +
       L("Signed in to another school? ", "مسجل على مدرسة تانية؟ ") +
       '<button class="link-btn" data-action="change-code">' + L("Enter the school code again", "اكتب كود المدرسة تاني") + "</button></p>" +
@@ -5057,6 +5060,12 @@ var qrcode = function() {
 
 
   /* ---------- guardian alerts ---------- */
+  function alertTypeLabel(t) {
+    if (t === "choice") return L("Subject choice", "اختيار مادة");
+    if (t === "absence") return L("Absence", "غياب");
+    if (t === "grade") return L("Grade", "درجة");
+    return t || "";
+  }
   function alertList() {
     var all = (D.alerts || []).slice().sort(function (a, b) { return String(a.created) < String(b.created) ? 1 : -1; });
     if (isPupilRole()) return all.filter(function (a) { return String(a.studentId) === String(session.personId); });
@@ -5070,7 +5079,7 @@ var qrcode = function() {
       var st = studentById(a.studentId);
       var done = String(a.read) === "yes";
       return '<div class="row plain"><span class="row-main"><strong>' + esc(a.message || "") + "</strong>" +
-        '<span class="muted small">' + (isStaff ? esc(st ? personName(st) : a.studentId) + " · " : "") + esc(fmtWhen(a.created)) + " · " + esc(a.type || "") + "</span></span>" +
+        '<span class="muted small">' + (isStaff ? esc(st ? personName(st) : a.studentId) + " · " : "") + esc(fmtWhen(a.created)) + " · " + esc(alertTypeLabel(a.type)) + "</span></span>" +
         (done ? '<span class="chip chip-brand">' + L("Seen", "اتقرأ") + "</span>" : '<button class="btn ghost sm" data-alert-read="' + a.id + '">' + L("Got it", "تمام") + "</button>") + "</div>";
     }).join("");
     return '<div class="page"><h3 class="sub-label">' + L("Guardian alerts", "تنبيهات ولي الأمر") + "</h3>" +
@@ -5492,6 +5501,85 @@ var qrcode = function() {
         if (res && res.ok && res.result) refreshSimple(["busRiders"], function () { toast(L("Student added.", "الطالب اتضاف.")); });
         else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
       }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+
+  /* ---------- backup and export ---------- */
+  function backupStamp() {
+    var d = new Date();
+    return d.getFullYear() + ("0" + (d.getMonth() + 1)).slice(-2) + ("0" + d.getDate()).slice(-2) + "-" + ("0" + d.getHours()).slice(-2) + ("0" + d.getMinutes()).slice(-2);
+  }
+  function downloadFile(name, text, mime) {
+    try {
+      var blob = new Blob([text], { type: mime });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 2000);
+      return true;
+    } catch (e) { return false; }
+  }
+  function xlsEsc(v) {
+    return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function snapTables(snap) {
+    var out = [];
+    Object.keys(snap || {}).forEach(function (k) {
+      var v = snap[k];
+      if (!v || Object.prototype.toString.call(v) !== "[object Array]" || !v.length) return;
+      if (typeof v[0] !== "object" || v[0] === null) return;
+      out.push({ name: k, rows: v });
+    });
+    return out.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+  }
+  function snapToXls(snap) {
+    var tables = snapTables(snap);
+    var xml = '<?xml version="1.0"?>\n<?mso-application progid="Excel.Sheet"?>\n' +
+      '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">';
+    tables.forEach(function (t) {
+      var cols = [];
+      t.rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (cols.indexOf(k) < 0) cols.push(k); }); });
+      xml += '<Worksheet ss:Name="' + xlsEsc(t.name.slice(0, 31)) + '"><Table>';
+      xml += "<Row>" + cols.map(function (c) { return '<Cell><Data ss:Type="String">' + xlsEsc(c) + "</Data></Cell>"; }).join("") + "</Row>";
+      t.rows.forEach(function (r) {
+        xml += "<Row>" + cols.map(function (c) {
+          var v = r[c];
+          var num = (typeof v === "number") && isFinite(v);
+          return '<Cell><Data ss:Type="' + (num ? "Number" : "String") + '">' + xlsEsc(v) + "</Data></Cell>";
+        }).join("") + "</Row>";
+      });
+      xml += "</Table></Worksheet>";
+    });
+    xml += "</Workbook>";
+    return { xml: xml, tables: tables.length };
+  }
+  function backupScreen() {
+    if (session.role !== "admin") return '<div class="page"><p class="empty">' + L("Admins only.", "للإدارة بس.") + "</p></div>";
+    var snap = window.__SNAP || {};
+    var tables = snapTables(snap);
+    var rows = tables.map(function (t) { return t.name + " (" + t.rows.length + ")"; }).join(" · ");
+    return '<div class="page"><h3 class="sub-label">' + L("Backup and export", "نسخة احتياطية وتصدير") + "</h3>" +
+      '<p class="muted small">' + L("Everything the school has saved, in one file. Keep the JSON copy somewhere safe; the Excel file is for reading and sharing.", "كل اللي المدرسة حفظته في ملف واحد. احفظ نسخة JSON في مكان آمن؛ وملف الإكسل للقراءة والمشاركة.") + "</p>" +
+      '<section class="card"><h3 class="sub-label">' + L("What is included", "اللي داخل النسخة") + "</h3>" +
+      '<p class="body-text">' + esc(rows || L("No data loaded yet.", "مفيش بيانات محمّلة لسه.")) + "</p>" +
+      '<p class="muted small">' + tables.length + " " + L("tables", "جدول") + "</p></section>" +
+      '<div class="tools"><button class="btn primary" data-action="backup-json">' + L("Download backup (JSON)", "نزّل النسخة (JSON)") + "</button>" +
+      '<button class="btn ghost" data-action="backup-xls">' + L("Download Excel file", "نزّل ملف إكسل") + "</button></div>" +
+      '<p class="foot-note">' + L("The file is built in the browser from the data already loaded, so it is always the latest copy.", "الملف بيتبني في المتصفح من البيانات المحمّلة، فدايمًا آخر نسخة.") + "</p></div>";
+  }
+  function runBackup(kind) {
+    var snap = window.__SNAP || {};
+    var stamp = backupStamp();
+    if (kind === "json") {
+      var okj = downloadFile("ig-school-backup-" + stamp + ".json", JSON.stringify(snap, null, 2), "application/json");
+      toast(okj ? L("Backup downloaded.", "النسخة اتنزلت.") : L("Could not build the file.", "مش قادر يبني الملف."));
+      return;
+    }
+    var res = snapToXls(snap);
+    var okx = downloadFile("ig-school-backup-" + stamp + ".xls", res.xml, "application/vnd.ms-excel");
+    toast(okx ? L("Excel file downloaded.", "ملف الإكسل اتنزل.") : L("Could not build the file.", "مش قادر يبني الملف."));
   }
 
   /* ---------- student card ---------- */
@@ -6745,6 +6833,7 @@ var qrcode = function() {
     function go() {
       attempt++;
       apiGet().then(function (snap) {
+        window.__SNAP = snap;
         D = window.SCHOOL_DATA = hydrate(snap);
         DB = { v: 1, attendance: {}, timetable: {}, marks: {},
                plans: (D.plans || []).slice(),
@@ -7135,6 +7224,7 @@ var qrcode = function() {
     else if (r.path === "homework") inner = homeworkScreen(r.id);
     else if (r.path === "cover") inner = coverScreen();
     else if (r.path === "studentcard") inner = studentCardScreen(r.id);
+    else if (r.path === "backup") inner = backupScreen();
     else if (r.path === "examsitting") inner = examSittingScreen(r.id);
     else if (r.path === "choices") inner = choicesScreen();
     else if (r.path === "statement") inner = statementScreen(r.id);
@@ -7217,6 +7307,8 @@ var qrcode = function() {
       return;
     }
     if (a === "apply-again") { ui.applyDone = 0; render(); return; }
+    if (a === "backup-json") { runBackup("json"); return; }
+    if (a === "backup-xls") { runBackup("xls"); return; }
     if (el.hasAttribute("data-cover-del")) {
       var cvd = el.getAttribute("data-cover-del");
       apiPost({ action: "coverDelete", id: cvd }).then(function (res) {
