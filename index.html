@@ -2828,10 +2828,35 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   }
 
   /* ---------- audit log ---------- */
+  var AUDIT_LABEL = {
+    feeSave: ["Fee saved", "حفظ رسم"], feeDelete: ["Fee deleted", "حذف رسم"],
+    paymentSave: ["Payment recorded", "تسجيل دفعة"], paymentDelete: ["Payment deleted", "حذف دفعة"],
+    installmentSave: ["Instalment saved", "حفظ قسط"], discountSave: ["Discount saved", "حفظ خصم"],
+    userSave: ["Account saved", "حفظ حساب"], userStatus: ["Account status changed", "تغيير حالة حساب"],
+    userPassword: ["Password reset", "تغيير باسورد"], schoolSave: ["School profile saved", "حفظ بيانات المدرسة"],
+    busSave: ["Bus route saved", "حفظ خط أتوبيس"], busDelete: ["Bus route deleted", "حذف خط أتوبيس"],
+    stopSave: ["Bus stop saved", "حفظ موقف"], stopDelete: ["Bus stop deleted", "حذف موقف"],
+    riderSave: ["Student added to bus", "إضافة طالب للأتوبيس"], riderDelete: ["Student removed from bus", "إزالة طالب من الأتوبيس"],
+    reportSave: ["Term report comment saved", "حفظ تعليق تقرير الترم"],
+    choiceSave: ["Subject choice saved", "حفظ اختيار مادة"], choiceStatus: ["Subject choice approved or rejected", "قبول أو رفض اختيار مادة"],
+    examSave: ["Exam entry saved", "حفظ بيانات امتحان"],
+    attendance: ["Attendance saved", "حفظ حضور"], mark: ["Mark saved", "حفظ درجة"],
+    behaviourSave: ["Behaviour note saved", "حفظ ملاحظة سلوك"], needSave: ["Support plan saved", "حفظ خطة دعم"],
+    libraryLoan: ["Item loaned", "إعارة"], libraryReturn: ["Item returned", "إرجاع"],
+    resourceSave: ["Resource saved", "حفظ مصدر"], activitySave: ["Activity saved", "حفظ نشاط"],
+    plan: ["Lesson plan saved", "حفظ خطة درس"], message: ["Message sent", "إرسال رسالة"],
+    assessSave: ["Assessment saved", "حفظ تقييم"], rubricSave: ["Rubric saved", "حفظ معيار"],
+    crowdSave: ["Peer assessment saved", "حفظ تقييم جماعي"], dataReqDecide: ["Data change approved or rejected", "قبول أو رفض تعديل بيانات"],
+    applyStatus: ["Application accepted or rejected", "قبول أو رفض طلب"], appDelete: ["Application deleted", "حذف طلب"],
+    permsSave: ["Permissions saved", "حفظ الصلاحيات"], houseSave: ["House saved", "حفظ بيت"],
+    fgSave: ["Form group saved", "حفظ فصل"], subjectSave: ["Subject saved", "حفظ مادة"]
+  };
+  function auditLabel(a) { var m = AUDIT_LABEL[a]; return m ? L(m[0], m[1]) : String(a || ""); }
+
   function auditScreen() {
     if (session.role !== "admin") return '<div class="page"><p class="empty">' + L("Admins only.", "للإدارة بس.") + "</p></div>";
     var rows = (D.audit || []).map(function (a) {
-      return '<div class="row plain"><span class="row-main"><strong>' + esc(a.action || "") + "</strong>" +
+      return '<div class="row plain"><span class="row-main"><strong>' + esc(auditLabel(a.action)) + "</strong>" +
         '<span class="muted small">' + esc(fmtWhen(a.when)) + " · " + esc(a.user || "") + " (" + esc(a.role || "") + ")" + (a.target ? " · " + esc(a.target) : "") + (a.note ? " · " + esc(a.note) : "") + "</span></span></div>";
     }).join("");
     return '<div class="page"><h3 class="sub-label">' + L("Audit log", "سجل التغييرات") + "</h3>" +
