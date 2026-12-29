@@ -655,6 +655,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
+  var APP_VERSION = "v0.6";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -1115,7 +1116,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<button class="btn ghost sm" data-demo="parent">' + t("parent") + "</button>" +
       "</div></div>" +
       '<div class="login-foot"><button class="link-btn" data-action="lang">' + (lang === "ar" ? "English" : "العربية") + "</button>" +
-      "<span>v0.2 · " + (LIVE ? L("Live", "مباشر") : t("stage")) + "</span></div>" +
+      "<span>" + APP_VERSION + " · " + (LIVE ? L("Live", "مباشر") : t("stage")) + "</span></div>" +
       "</div></div>";
   }
 
@@ -1130,7 +1131,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<label>' + L("Code", "الكود") + '<input name="code" autocapitalize="characters" spellcheck="false" autocomplete="off"></label>' +
       '<p class="form-err" id="actErr">' + (msg || "") + "</p>" +
       '<button class="btn primary full" type="submit">' + L("Activate", "تفعيل") + "</button></form>" +
-      '<div class="login-foot"><button class="link-btn" data-action="lang">' + (lang === "ar" ? "English" : "العربية") + "</button><span>v0.5</span></div>" +
+      '<div class="login-foot"><button class="link-btn" data-action="lang">' + (lang === "ar" ? "English" : "العربية") + "</button><span>" + APP_VERSION + "</span></div>" +
       "</div></div>";
   }
   function lockScreen() {
@@ -1240,6 +1241,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<h2 class="group-label">' + t("modules") + "</h2>" +
       groupsHtml +
       '<p class="foot-note">' + (LIVE ? L("Data is read from and saved to the school Google Sheet.", "البيانات بتتقرأ وتتحفظ في شيت جوجل بتاع المدرسة.") : t("dataNote")) + "</p>" +
+      '<p class="foot-note muted small">' + APP_VERSION + "</p>" +
       "</div>";
   }
   function statCard(ic, label, value, href) {
@@ -2449,6 +2451,12 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   function myChoices(sid) { return choiceList().filter(function (c) { return String(c.studentId) === String(sid); }); }
   function fmtSession(v) {
     var s = String(v || "");
+    var months0 = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    var m0 = s.match(/^[A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{4})/);
+    if (m0) {
+      var idx0 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].indexOf(m0[1]);
+      if (idx0 >= 0) return months0[idx0] + " " + m0[2];
+    }
     var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (!m) return s;
     var months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -2738,7 +2746,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         actions += '<button class="btn primary sm" data-remark-parent="' + r.id + '">' + L("Approve", "موافقة") + "</button>";
       }
       return '<div class="row plain"><span class="row-main"><strong>' + remarkSubjectLabel(r.subjectId, r.board, r.code) + "</strong>" +
-        '<span class="muted small">' + (isStaff ? esc(st ? personName(st) : r.studentId) + " · " : "") + esc(r.session || "") + " · " + esc(r.reason || "") + "</span>" +
+        '<span class="muted small">' + (isStaff ? esc(st ? personName(st) : r.studentId) + " · " : "") + esc(fmtSession(r.session)) + " · " + esc(r.reason || "") + "</span>" +
         '<span class="muted small">' + esc(r.created || "") + (r.officer ? " · " + L("officer", "المسؤول") + " " + esc(r.officer) : "") + (r.parent ? " · " + L("parent", "ولي الأمر") + " " + esc(r.parent) : "") + (r.ref ? " · " + L("board ref", "مرجع البورد") + " " + esc(r.ref) : "") + "</span></span>" +
         remarkChip(r) + actions + "</div>";
     }).join("");
@@ -4286,9 +4294,23 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- render ---------- */
   function render() {
+    try { renderInner(); } catch (err) {
+      try { if (window.console && console.error) console.error(err); } catch (e0) {}
+      app.innerHTML = '<div class="public-page"><section class="card"><h2>' + L("Something went wrong", "حصل خطأ") + "</h2>" +
+        '<p class="body-text">' + L("The page could not load. Please reload, or contact the school if it keeps happening.", "الصفحة مش قادرة تتحمل. جرّب تعمل تحديث، أو كلم المدرسة لو بتتكرر.") + "</p>" +
+        '<div class="tools"><button class="btn primary" onclick="location.reload()">' + L("Reload", "تحديث") + "</button></div></section></div>";
+      document.body.classList.remove("drawer-open");
+    }
+  }
+  function renderInner() {
     var r = route();
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    if (!session && r.path === "apply") {
+      app.innerHTML = publicApplyScreen();
+      document.body.classList.remove("drawer-open");
+      return;
+    }
     if (API_URL && !SCHOOL_CODE) {
       app.innerHTML = LOCK ? lockScreen() : activateScreen();
       document.body.classList.remove("drawer-open");
@@ -4301,11 +4323,6 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }
     if (r.path === "owner") {
       app.innerHTML = ownerScreen();
-      document.body.classList.remove("drawer-open");
-      return;
-    }
-    if (!session && r.path === "apply") {
-      app.innerHTML = publicApplyScreen();
       document.body.classList.remove("drawer-open");
       return;
     }
