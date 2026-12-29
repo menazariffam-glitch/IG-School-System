@@ -818,6 +818,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     { id: "staff", group: "people", en: "Staff", ar: "الموظفين", icon: "badge", built: true,
       descEn: "Staff directory, contracts and job applications.",
       descAr: "دليل الموظفين والعقود وطلبات التوظيف." },
+    { id: "bus", group: "people", en: "Transport", ar: "الأتوبيس", icon: "bus", built: true,
+      descEn: "Bus routes with stops and times, the driver and vehicle, and which students ride each route.",
+      descAr: "خطوط الأتوبيس بالمواقف والمواعيد والسواق والعربية، ومين راكب كل خط." },
     { id: "formgroups", group: "people", en: "Form groups", ar: "الفصول", icon: "grid", built: true,
       descEn: "Form groups, tutors and tutees, and where they are.",
       descAr: "الفصول والمشرفين والطلبة وأماكنهم." },
@@ -865,6 +868,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     { id: "timetableadmin", group: "admin", en: "Timetable admin", ar: "إدارة الجدول", icon: "calendar",
       descEn: "Courses, classes, enrolment and timetable framework.",
       descAr: "المواد والفصول والتسجيل وإطار الجدول.", built: true },
+    { id: "audit", group: "admin", en: "Audit log", ar: "سجل التغييرات", icon: "history", built: true, adminOnly: true,
+      descEn: "Who changed what, and when. Admin only.",
+      descAr: "مين غيّر إيه وامتى. للإدارة بس." },
     { id: "system", group: "admin", en: "System admin", ar: "إدارة النظام", icon: "settings", built: true, adminOnly: true,
       descEn: "Settings, modules, themes and updates.",
       descAr: "الإعدادات والأقسام والمظهر والتحديثات." }
@@ -888,6 +894,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     heart: "M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z",
     users: "M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M17 4.5a3 3 0 0 1 0 6M18 14c2.3.6 4 2.6 4 6",
     clipboard: "M8 4h8v3H8zM6 5H5v16h14V5h-1M9 11h6M9 15h4",
+    bus: "M4 16V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9M4 16h16M4 16v2h3v-2M17 16v2h3v-2M6 9h12M7 12h.01M17 12h.01",
+    history: "M12 8v5l4 2M3 12a9 9 0 1 0 3-6.7M3 4v5h5",
     check: "M4 12.5l5 5L20 6.5",
     flag: "M5 21V4h13l-2.5 4.5L18 13H5",
     edit: "M4 20h4L20 8l-4-4L4 16zM14 6l4 4",
@@ -1000,7 +1008,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "bus", "audit"].indexOf(r.path) >= 0) return moduleTitle(r.path);
     if (r.path === "report") return L("Report card", "تقرير الطالب");
     if (r.path === "statement") return L("Subject statement", "بيان المواد");
     var map = { home: "home", students: "students", classes: "classes", timetable: "timetable", staff: "staff", users: "users", settings: "settings" };
@@ -2685,6 +2693,139 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       });
   }
 
+
+  /* ---------- transport (bus) ---------- */
+  function busRouteById(id) { return (D.busRoutes || []).filter(function (r) { return String(r.id) === String(id); })[0] || null; }
+  function busStopsFor(rid) { return (D.busStops || []).filter(function (s) { return String(s.routeId) === String(rid); }).sort(function (a, b) { return String(a.pickup || "").localeCompare(String(b.pickup || "")); }); }
+  function busRidersFor(rid) { return (D.busRiders || []).filter(function (r) { return String(r.routeId) === String(rid); }); }
+  function busScreen(id) {
+    if (isPupilRole()) {
+      var me = String(session.personId || "");
+      var rider = (D.busRiders || []).filter(function (r) { return String(r.studentId) === me; })[0];
+      if (!rider) return '<div class="page"><p class="empty">' + L("No bus route assigned yet.", "مفيش خط أتوبيس متسجل لسه.") + "</p></div>";
+      var route = busRouteById(rider.routeId);
+      var stop = (D.busStops || []).filter(function (s) { return String(s.id) === String(rider.stopId); })[0];
+      return '<div class="page"><section class="card"><h3 class="sub-label">' + L("My bus", "الأتوبيس") + "</h3>" +
+        '<div class="rcpt-row"><span>' + L("Route", "الخط") + "</span><strong>" + esc(route ? route.name : "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Stop", "الموقف") + "</span><strong>" + esc(stop ? stop.name : "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Pick-up", "ميعاد الرحلة") + "</span><strong>" + esc(stop ? (stop.pickup || "-") : "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Drop-off", "ميعاد الرجوع") + "</span><strong>" + esc(stop ? (stop.dropoff || "-") : "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Driver", "السواق") + "</span><strong>" + esc(route ? (route.driver || "-") : "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Phone", "التليفون") + "</span><strong>" + (route && route.driverPhone ? '<a href="tel:' + esc(route.driverPhone) + '">' + esc(route.driverPhone) + "</a>" : "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Vehicle", "العربية") + "</span><strong>" + esc(route ? (route.vehicle || "-") : "-") + "</strong></div>" +
+        "</section></div>";
+    }
+    var isAdmin = session.role === "admin";
+    var routes = (D.busRoutes || []).slice().sort(function (a, b) { return String(a.name || "") < String(b.name || "") ? -1 : 1; });
+    if (id) {
+      var r0 = busRouteById(id);
+      if (!r0) return '<div class="page"><p class="empty">' + L("Route not found.", "الخط مش موجود.") + "</p></div>";
+      var stops = busStopsFor(r0.id);
+      var riders = busRidersFor(r0.id);
+      var stopName = function (sid) { var s = stops.filter(function (x) { return String(x.id) === String(sid); })[0]; return s ? s.name : ""; };
+      var stopRows = stops.map(function (s) {
+        var n = riders.filter(function (x) { return String(x.stopId) === String(s.id); }).length;
+        return '<div class="row plain"><span class="row-main"><strong>' + esc(s.name) + "</strong>" +
+          '<span class="muted small">' + esc(L("Pick-up", "الرحلة")) + " " + esc(s.pickup || "-") + " · " + esc(L("Drop-off", "الرجوع")) + " " + esc(s.dropoff || "-") + " · " + n + " " + esc(L("students", "طالب")) + "</span></span>" +
+          '<button class="btn ghost sm" data-stop-del="' + s.id + '">' + L("Delete", "حذف") + "</button></div>";
+      }).join("");
+      var riderRows = riders.map(function (x) {
+        var st = studentById(x.studentId);
+        var fg = st ? fgById(st.formGroup) : null;
+        return '<div class="row plain"><span class="row-main"><strong>' + esc(st ? personName(st) : x.studentId) + "</strong>" +
+          '<span class="muted small">' + esc(fg ? nm(fg) : "") + " · " + esc(stopName(x.stopId) || L("No stop", "بدون موقف")) + "</span></span>" +
+          '<button class="btn ghost sm" data-rider-del="' + x.id + '">' + L("Remove", "إزالة") + "</button></div>";
+      }).join("");
+      var stopOpts = stops.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + " · " + esc(s.pickup || "") + "</option>"; }).join("");
+      var kids = (D.students || []).slice().sort(function (a, b) { return personName(a) < personName(b) ? -1 : 1; }).map(function (st) {
+        var fg2 = fgById(st.formGroup);
+        return '<option value="' + st.id + '">' + esc(personName(st)) + " · " + esc(fg2 ? nm(fg2) : "") + "</option>";
+      }).join("");
+      return '<div class="page">' +
+        '<div class="no-print tools"><a class="btn ghost" href="#/bus">' + L("All routes", "كل الخطوط") + "</a></div>" +
+        '<section class="card"><h3 class="sub-label">' + esc(r0.name) + "</h3>" +
+        '<div class="rcpt-row"><span>' + L("Driver", "السواق") + "</span><strong>" + esc(r0.driver || "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Phone", "التليفون") + "</span><strong>" + (r0.driverPhone ? '<a href="tel:' + esc(r0.driverPhone) + '">' + esc(r0.driverPhone) + "</a>" : "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Vehicle", "العربية") + "</span><strong>" + esc(r0.vehicle || "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Places", "الأماكن") + "</span><strong>" + (Number(r0.capacity) || 0) + "</strong></div>" +
+        (isAdmin ? '<div class="tools"><button class="btn ghost sm" data-bus-del="' + r0.id + '">' + L("Delete route", "حذف الخط") + "</button></div>" : "") +
+        "</section>" +
+        '<h3 class="sub-label">' + L("Stops", "المواقف") + "</h3>" +
+        '<div class="list">' + (stopRows || '<p class="foot-note">' + L("No stops yet.", "مفيش مواقف لسه.") + "</p>") + "</div>" +
+        '<section class="card"><h3 class="sub-label">' + L("New stop", "موقف جديد") + "</h3>" +
+        '<form class="user-form" data-form="busstop" data-route="' + r0.id + '"><div class="uf-grid">' +
+        '<label>' + L("Stop name", "اسم الموقف") + '<input data-stop-f="name"></label>' +
+        '<label>' + L("Pick-up", "ميعاد الرحلة") + '<input data-stop-f="pickup" placeholder="06:45"></label>' +
+        '<label>' + L("Drop-off", "ميعاد الرجوع") + '<input data-stop-f="dropoff" placeholder="15:30"></label></div>' +
+        '<p class="form-err" id="stopErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Add stop", "أضف موقف") + "</button></div></form></section>" +
+        '<h3 class="sub-label">' + L("Students on this route", "الطلبة على الخط") + " (" + riders.length + ")</h3>" +
+        '<div class="list">' + (riderRows || '<p class="foot-note">' + L("No students yet.", "مفيش طلبة لسه.") + "</p>") + "</div>" +
+        '<section class="card"><h3 class="sub-label">' + L("Add a student", "أضف طالب") + "</h3>" +
+        '<form class="user-form" data-form="busrider" data-route="' + r0.id + '"><div class="uf-grid">' +
+        '<label>' + L("Student", "الطالب") + '<select class="select" data-rider-f="studentId">' + kids + "</select></label>" +
+        '<label>' + L("Stop", "الموقف") + '<select class="select" data-rider-f="stopId"><option value="">' + L("No stop", "بدون موقف") + "</option>" + stopOpts + "</select></label></div>" +
+        '<p class="form-err" id="riderErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Add to route", "أضف للخط") + "</button></div></form></section></div>";
+    }
+    var cards = routes.map(function (r) {
+      var n = busRidersFor(r.id).length;
+      var sc = busStopsFor(r.id).length;
+      return '<a class="card" href="#/bus/' + r.id + '" style="text-decoration:none;color:inherit;display:block">' +
+        '<h3 class="sub-label">' + esc(r.name) + "</h3>" +
+        '<p class="muted small">' + esc(r.driver || L("No driver", "بدون سواق")) + (r.vehicle ? " · " + esc(r.vehicle) : "") + "</p>" +
+        '<p class="muted small">' + sc + " " + esc(L("stops", "موقف")) + " · " + n + " " + esc(L("students", "طالب")) + "</p></a>";
+    }).join("");
+    var form = '<section class="card"><h3 class="sub-label">' + L("New route", "خط جديد") + "</h3>" +
+      '<form class="user-form" data-form="bus"><div class="uf-grid">' +
+      '<label>' + L("Route name", "اسم الخط") + '<input data-bus-f="name"></label>' +
+      '<label>' + L("Driver", "السواق") + '<input data-bus-f="driver"></label>' +
+      '<label>' + L("Driver phone", "تليفون السواق") + '<input data-bus-f="driverPhone"></label>' +
+      '<label>' + L("Vehicle", "العربية") + '<input data-bus-f="vehicle" placeholder="Bus 12"></label>' +
+      '<label>' + L("Places", "الأماكن") + '<input data-bus-f="capacity" type="number" min="0" max="200" value="30"></label></div>' +
+      '<p class="form-err" id="busErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Add route", "أضف خط") + "</button></div></form></section>";
+    return '<div class="page">' + (cards ? '<div class="dept-grid">' + cards + "</div>" : '<p class="foot-note">' + L("No routes yet.", "مفيش خطوط لسه.") + "</p>") + form + "</div>";
+  }
+  function saveBus(form) {
+    var v = function (k) { var el = form.querySelector("[data-bus-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("busErr");
+    if (!String(v("name")).trim()) { if (err) err.textContent = L("Route name is required.", "اسم الخط مطلوب."); return; }
+    apiPost({ action: "busSave", name: v("name"), driver: v("driver"), driverPhone: v("driverPhone"), vehicle: v("vehicle"), capacity: Number(v("capacity")) || 0 })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["busRoutes"], function () { toast(L("Route saved.", "الخط اتحفظ.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+  function saveStop(form) {
+    var v = function (k) { var el = form.querySelector("[data-stop-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("stopErr");
+    if (!String(v("name")).trim()) { if (err) err.textContent = L("Stop name is required.", "اسم الموقف مطلوب."); return; }
+    apiPost({ action: "stopSave", routeId: form.getAttribute("data-route"), name: v("name"), pickup: v("pickup"), dropoff: v("dropoff") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["busStops"], function () { toast(L("Stop saved.", "الموقف اتحفظ.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+  function saveRider(form) {
+    var v = function (k) { var el = form.querySelector("[data-rider-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("riderErr");
+    apiPost({ action: "riderSave", routeId: form.getAttribute("data-route"), studentId: v("studentId"), stopId: v("stopId") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["busRiders"], function () { toast(L("Student added.", "الطالب اتضاف.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+
+  /* ---------- audit log ---------- */
+  function auditScreen() {
+    if (session.role !== "admin") return '<div class="page"><p class="empty">' + L("Admins only.", "للإدارة بس.") + "</p></div>";
+    var rows = (D.audit || []).map(function (a) {
+      return '<div class="row plain"><span class="row-main"><strong>' + esc(a.action || "") + "</strong>" +
+        '<span class="muted small">' + esc(a.when || "") + " · " + esc(a.user || "") + " (" + esc(a.role || "") + ")" + (a.target ? " · " + esc(a.target) : "") + (a.note ? " · " + esc(a.note) : "") + "</span></span></div>";
+    }).join("");
+    return '<div class="page"><h3 class="sub-label">' + L("Audit log", "سجل التغييرات") + "</h3>" +
+      '<p class="muted small">' + L("The last 200 changes saved by staff accounts, newest first.", "آخر 200 تغيير اتحفظ من حسابات الموظفين، الأحدث الأول.") + "</p>" +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("Nothing logged yet.", "مفيش تغييرات مسجلة لسه.") + "</p>") + "</div></div>";
+  }
+
   /* ---------- finance ---------- */
   var FEE_METHODS = [["cash", "Cash", "كاش"], ["card", "Card", "فيزا"], ["wallet", "Wallet", "محفظة"], ["transfer", "Transfer", "تحويل"]];
   function feeList() { return (D.fees || []).slice().sort(function (x, y) { return x.due < y.due ? -1 : 1; }); }
@@ -3327,7 +3468,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       '<form data-form="perms"><table class="matrix"><thead><tr><th></th><th>' + t("teacher") + "</th><th>" + t("student") + "</th><th>" + t("parent") + "</th></tr></thead><tbody>" +
       MODULES.map(function (m) {
         var p = permTable()[m.id] || {};
-        var locked = (m.id === "users" || m.id === "schooladmin" || m.id === "system");
+        var locked = (m.id === "users" || m.id === "schooladmin" || m.id === "system" || m.id === "audit");
         return "<tr><td>" + L(m.en, m.ar) + "</td>" + ["teacher", "student", "parent"].map(function (r) {
           return '<td><input type="checkbox" data-perm="' + m.id + "|" + r + '"' + (locked ? " disabled" : (p[r] ? " checked" : "")) + "></td>";
         }).join("") + "</tr>";
@@ -3605,6 +3746,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.feeInstallments = (snap.feeInstallments || []).map(function (x) { return { id: x.id, feeId: x.feeId, seq: Number(x.seq) || 1, label: x.label, due: d2(x.due), amount: Number(x.amount) || 0 }; });
     out.discounts = (snap.discounts || []).map(function (x) { return { id: x.id, name: x.name, type: String(x.type || "percent"), value: Number(x.value) || 0, audience: String(x.audience || "all"), audienceId: x.audienceId, feeId: x.feeId }; });
     out.permissions = snap.permissions || {};
+    out.busRoutes = (snap.busRoutes || []).map(function (x) { return { id: String(x.id || ""), name: x.name || "", driver: x.driver || "", driverPhone: String(x.driverPhone || ""), vehicle: x.vehicle || "", capacity: Number(x.capacity) || 0 }; });
+    out.busStops = (snap.busStops || []).map(function (x) { return { id: String(x.id || ""), routeId: String(x.routeId || ""), name: x.name || "", pickup: String(x.pickup || ""), dropoff: String(x.dropoff || "") }; });
+    out.busRiders = (snap.busRiders || []).map(function (x) { return { id: String(x.id || ""), routeId: String(x.routeId || ""), stopId: String(x.stopId || ""), studentId: String(x.studentId || "") }; });
+    out.audit = (snap.audit || []).map(function (x) { return { id: String(x.id || ""), when: String(x.when || ""), user: x.user || "", role: x.role || "", action: x.action || "", target: x.target || "", note: x.note || "" }; });
     out.reportCards = (snap.reportCards || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), term: String(x.term || ""), comment: String(x.comment || ""), effort: String(x.effort || ""), conduct: String(x.conduct || "") }; });
     out.subjectChoices = (snap.subjectChoices || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), subjectId: String(x.subjectId || ""), status: String(x.status || "pending"), created: String(x.created || ""), by: x.by }; });
     out.examEntries = (snap.examEntries || []).map(function (x) { return { id: String(x.id || ""), subjectId: String(x.subjectId || ""), board: String(x.board || ""), session: String(x.session || ""), code: String(x.code || ""), option: String(x.option || ""), fee: Number(x.fee) || 0 }; });
@@ -3991,6 +4136,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "receipt") inner = receiptScreen(r.id);
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
     else if (r.path === "termreports") inner = termReportsScreen();
+    else if (r.path === "bus") inner = busScreen(r.id);
+    else if (r.path === "audit") inner = auditScreen();
     else if (r.path === "report") inner = reportCardScreen(r.id);
     else if (r.path === "choices") inner = choicesScreen();
     else if (r.path === "statement") inner = statementScreen(r.id);
@@ -4013,7 +4160,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -4114,6 +4261,19 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }
     if (el.hasAttribute("data-pay-del")) {
       apiPost({ action: "paymentDelete", id: el.getAttribute("data-pay-del") }).then(function () { refreshSimple(["payments"]); });
+      return;
+    }
+    if (el.hasAttribute("data-bus-del")) {
+      if (!window.confirm(L("Delete this route with its stops and students?", "تحذف الخط بمواقفه وطلبته؟"))) return;
+      apiPost({ action: "busDelete", id: el.getAttribute("data-bus-del") }).then(function () { refreshSimple(["busRoutes", "busStops", "busRiders"]); go("#/bus"); });
+      return;
+    }
+    if (el.hasAttribute("data-stop-del")) {
+      apiPost({ action: "stopDelete", id: el.getAttribute("data-stop-del") }).then(function () { refreshSimple(["busStops", "busRiders"]); });
+      return;
+    }
+    if (el.hasAttribute("data-rider-del")) {
+      apiPost({ action: "riderDelete", id: el.getAttribute("data-rider-del") }).then(function () { refreshSimple(["busRiders"]); });
       return;
     }
     if (el.hasAttribute("data-app-del")) {
@@ -4353,6 +4513,12 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (discf) { e.preventDefault(); saveDiscount(discf); return; }
     var resf = e.target.closest('[data-form="resource"]');
     if (resf) { e.preventDefault(); saveResource(resf); return; }
+    var busf = e.target.closest('[data-form="bus"]');
+    if (busf) { e.preventDefault(); saveBus(busf); return; }
+    var stopf = e.target.closest('[data-form="busstop"]');
+    if (stopf) { e.preventDefault(); saveStop(stopf); return; }
+    var riderf = e.target.closest('[data-form="busrider"]');
+    if (riderf) { e.preventDefault(); saveRider(riderf); return; }
     var actf = e.target.closest('[data-form="activity"]');
     if (actf) { e.preventDefault(); saveActivity(actf); return; }
     var appf = e.target.closest('[data-form="apply"]');
