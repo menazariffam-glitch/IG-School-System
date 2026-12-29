@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.22";
+  var APP_VERSION = "v0.23";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -213,6 +213,9 @@
     { id: "meetings", group: "people", en: "Guardian meetings", ar: "مقابلات أولياء الأمور", icon: "calendar", built: true,
       descEn: "Staff open a meeting with a teacher and set the times; guardians book one free slot each.",
       descAr: "المدرسين يعملوا مقابلة مع مدرس ويحددوا المواعيد، وولي الأمر يحجز ميعاد فاضي واحد." },
+    { id: "monthly", group: "assess", en: "Monthly report", ar: "التقرير الشهري", icon: "chart", built: true,
+      descEn: "One month of a pupil's grades, attendance and behaviour on a printable page for the guardian.",
+      descAr: "شهر واحد من درجات الطالب وحضوره وسلوكه في صفحة تتطبع لولي الأمر." },
     { id: "exits", group: "people", en: "Exit permits", ar: "تصاريح الخروج", icon: "flag", built: true,
       descEn: "Issue and print a permit when a pupil leaves before the end of the day.",
       descAr: "اصدر واطبع تصريح لما الطالب يمشي قبل آخر اليوم." },
@@ -394,7 +397,7 @@
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "examtimetable", "alerts", "bus", "audit", "homework", "cover", "studentcard", "backup", "lessonatt", "scan", "results", "meetings", "exits"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "examtimetable", "alerts", "bus", "audit", "homework", "cover", "studentcard", "backup", "lessonatt", "scan", "results", "meetings", "exits", "monthly"].indexOf(r.path) >= 0) return moduleTitle(r.path);
     if (r.path === "account") return L("Student account", "كشف حساب الطالب");
     if (r.path === "report") return L("Report card", "تقرير الطالب");
     if (r.path === "statement") return L("Subject statement", "بيان المواد");
@@ -402,6 +405,7 @@
     if (r.path === "cert") return L("Certificate", "شهادة");
     if (r.path === "meetings") return L("Guardian meetings", "مقابلات أولياء الأمور");
     if (r.path === "exits") return L("Exit permits", "تصاريح الخروج");
+    if (r.path === "monthly") return L("Monthly report", "التقرير الشهري");
     var map = { home: "home", students: "students", classes: "classes", timetable: "timetable", staff: "staff", users: "users", settings: "settings" };
     return t(map[r.path] || "home");
   }
@@ -2538,6 +2542,78 @@
         if (res && res.ok && res.result) refreshSimple(["busRiders"], function () { toast(L("Student added.", "الطالب اتضاف.")); });
         else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
       }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+
+  /* ---------- monthly guardian report ---------- */
+  function monthKeyNow() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2); }
+  function monthChoices() {
+    var set = {};
+    (attMonths() || []).forEach(function (m) { set[m] = 1; });
+    (D.behaviour || []).forEach(function (b) { if (b.date) set[String(b.date).slice(0, 7)] = 1; });
+    (D.assessments || []).forEach(function (a) { if (a.date) set[String(a.date).slice(0, 7)] = 1; });
+    set[monthKeyNow()] = 1;
+    return Object.keys(set).sort().reverse();
+  }
+  function monthlyMarks(studentId, month) {
+    var out = [];
+    (D.assessmentMarks || []).forEach(function (m) {
+      if (String(m.studentId) !== String(studentId)) return;
+      var a = (D.assessments || []).filter(function (x) { return String(x.id) === String(m.assessmentId); })[0];
+      if (!a || String(a.date).slice(0, 7) !== month) return;
+      var cls = classById(a.classId);
+      var sub = cls ? subjectById(cls.subject) : null;
+      out.push({ name: a.name, subject: nm(sub || { en: "", ar: "" }), mark: m.mark, outOf: a.outOf || 100, pct: a.outOf ? Math.round((m.mark / a.outOf) * 100) : m.mark });
+    });
+    return out.sort(function (x, y) { return x.subject < y.subject ? -1 : 1; });
+  }
+  function monthlyScreen() {
+    var staff = session.role === "admin" || session.role === "teacher";
+    var sid = isPupilRole() ? session.personId : (ui.monStudent || "");
+    var st = studentById(sid) || (D.students || [])[0];
+    if (!st) return '<div class="page"><p class="empty">' + L("Student not found.", "الطالب مش موجود.") + "</p></div>";
+    if (isPupilRole() && String(session.personId) !== String(st.id)) return '<div class="page"><p class="empty">' + L("Not allowed.", "مش مسموح.") + "</p></div>";
+    var month = ui.monMonth || monthChoices()[0] || monthKeyNow();
+    var fg = fgById(st.formGroup);
+    var att = attFor(st.id, month);
+    var p = 0, l = 0, a = 0;
+    att.forEach(function (r) { if (r.state === "P") p++; else if (r.state === "A") a++; else l++; });
+    var rate = att.length ? Math.round((p / att.length) * 100) : 0;
+    var marks = monthlyMarks(st.id, month);
+    var notes = (D.behaviour || []).filter(function (b) { return String(b.studentId) === String(st.id) && String(b.date).slice(0, 7) === month; })
+      .sort(function (x, y) { return x.date < y.date ? 1 : -1; });
+    var pts = 0;
+    notes.forEach(function (n) { pts += Number(n.points) || 0; });
+    var pickers = '<div class="tools no-print">' +
+      (isPupilRole() ? "" : '<select class="select" data-mon-student>' + (D.students || []).slice().sort(function (x, y) { return personName(x) < personName(y) ? -1 : 1; }).map(function (s) {
+        return '<option value="' + s.id + '"' + (String(s.id) === String(st.id) ? " selected" : "") + ">" + esc(personName(s)) + "</option>";
+      }).join("") + "</select>") +
+      '<select class="select" data-mon-month>' + monthChoices().map(function (m) {
+        return '<option value="' + m + '"' + (m === month ? " selected" : "") + ">" + esc(monthName(m)) + "</option>";
+      }).join("") + "</select></div>";
+    var markRows = marks.map(function (m) {
+      return '<tr><td>' + esc(m.subject) + "</td><td>" + esc(m.name) + "</td><td>" + esc(String(m.mark)) + "/" + esc(String(m.outOf)) + "</td><td><strong>" + m.pct + "%</strong></td></tr>";
+    }).join("");
+    var noteRows = notes.map(function (n) {
+      var pos = (Number(n.points) || 0) >= 0;
+      return '<div class="row plain"><span class="row-main"><strong>' + esc(n.descriptor || n.type || "") + "</strong>" +
+        '<span class="muted small">' + esc(String(n.date).split("-").reverse().join("/")) + (n.comment ? " · " + esc(n.comment) : "") + "</span></span>" +
+        '<span class="chip ' + (pos ? "chip-brand" : "chip-quiet") + '">' + (pos ? "+" : "") + esc(String(n.points || 0)) + "</span></div>";
+    }).join("");
+    return '<div class="page">' + pickers +
+      '<div class="tools no-print"><button class="btn ghost" data-print="1">' + L("Print or save as PDF", "اطبع أو احفظ PDF") + "</button></div>" +
+      '<section class="card receipt-card"><div class="rcpt-top"><div><h2>' + esc(L(D.school.nameEn, D.school.nameAr)) + "</h2>" +
+      '<p class="muted small">' + L("Monthly report", "تقرير شهري") + " · " + esc(monthName(month)) + "</p></div><div class=\"logo\">IG</div></div>" +
+      '<div class="rcpt-row"><span>' + L("Student", "الطالب") + "</span><strong>" + esc(personName(st)) + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Class", "الفصل") + "</span><strong>" + esc(fg ? nm(fg) : "-") + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Attendance this month", "الحضور الشهر ده") + "</span><strong>" + esc(L("present", "حاضر")) + " " + p + " · " + esc(L("late", "متأخر")) + " " + l + " · " + esc(L("absent", "غايب")) + " " + a + " · " + rate + "%</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Behaviour points", "نقاط السلوك") + "</span><strong>" + (pts > 0 ? "+" : "") + pts + "</strong></div>" +
+      '<h3 class="sub-label" style="margin-top:14px">' + L("Assessment results", "نتائج التقييمات") + "</h3>" +
+      '<table class="rcpt-table"><thead><tr><th>' + L("Subject", "المادة") + "</th><th>" + L("Assessment", "التقييم") + "</th><th>" + L("Mark", "الدرجة") + "</th><th>" + L("Percent", "النسبة") + "</th></tr></thead><tbody>" +
+      (markRows || '<tr><td colspan="4">' + L("No assessments recorded this month.", "مفيش تقييمات متسجلة الشهر ده.") + "</td></tr>") + "</tbody></table>" +
+      '<h3 class="sub-label">' + L("Behaviour and notes", "السلوك والملاحظات") + "</h3>" +
+      '<div class="list">' + (noteRows || '<p class="foot-note">' + L("Nothing recorded this month.", "مفيش حاجة متسجلة الشهر ده.") + "</p>") + "</div>" +
+      '<div class="rcpt-sign"><div>' + L("Form tutor", "مدرس الفصل") + "</div><div>" + L("Guardian", "ولي الأمر") + "</div></div>" +
+      "</section></div>";
   }
 
   /* ---------- early exit permits ---------- */
@@ -4814,6 +4890,7 @@
     else if (r.path === "cert") inner = certificateScreen(r.id);
     else if (r.path === "meetings") inner = meetingsScreen();
     else if (r.path === "exits") inner = exitsScreen();
+    else if (r.path === "monthly") inner = monthlyScreen();
     else if (r.path === "examsitting") inner = examSittingScreen(r.id);
     else if (r.path === "choices") inner = choicesScreen();
     else if (r.path === "statement") inner = statementScreen(r.id);
@@ -5407,6 +5484,8 @@
     if (e.target.matches("[data-scan-mode]")) { ui.scanMode = e.target.value; render(); }
     if (e.target.matches("[data-res-student]")) { ui.resStudent = e.target.value; render(); }
     if (e.target.matches("[data-exit-date]")) { ui.exitDate = e.target.value; ui.exitShow = ""; render(); }
+    if (e.target.matches("[data-mon-student]")) { ui.monStudent = e.target.value; render(); }
+    if (e.target.matches("[data-mon-month]")) { ui.monMonth = e.target.value; render(); }
     if (e.target.matches("[data-scan-date]")) { ui.scanDate = e.target.value; render(); }
     if (e.target.matches("[data-scan-fg]")) { ui.scanFg = e.target.value; render(); }
     if (e.target.matches("[data-scan-period]")) { ui.scanPeriod = Number(e.target.value) || 1; render(); }
@@ -5529,6 +5608,17 @@
   }
   function attFor(studentId, month) {
     return attRowsFor(studentId).filter(function (r) { return !month || r.date.slice(0, 7) === month; });
+  }
+  function absentMostData(fgId, month) {
+    var kids = fgId ? studentsIn(fgId) : (D.students || []);
+    var rows = kids.map(function (s) {
+      var rs = attFor(s.id, month);
+      var p = 0, l = 0, a = 0;
+      rs.forEach(function (r) { if (r.state === "P") p++; else if (r.state === "A") a++; else l++; });
+      var fg = fgById(s.formGroup);
+      return { id: s.id, name: personName(s), fg: fg ? nm(fg) : "", a: a, l: l, total: rs.length, rate: rs.length ? Math.round((p / rs.length) * 100) : 0 };
+    }).filter(function (r) { return r.a > 0 || r.l > 0; });
+    return rows.sort(function (x, y) { return (y.a - x.a) || (y.l - x.l) || (x.rate - y.rate); }).slice(0, 30);
   }
   function reportAttendanceData(fgId, month) {
     var fg = fgById(fgId) || D.formGroups[0];
@@ -5855,13 +5945,20 @@
     if (!ui.rptMonth && attMonths().length) ui.rptMonth = attMonths()[0];
     if (!ui.rptClass) ui.rptClass = (myClassList()[0] || D.classes[0]).id;
     if (!ui.rptStudent) ui.rptStudent = (session.role === "student" || session.role === "parent") ? session.personId : (studentsIn(ui.rptFg)[0] || D.students[0]).id;
-    var tabs = [["attendance", rl("attendance")], ["marks", rl("marks")], ["student", rl("student")]].map(function (x) {
+    var tabs = [["attendance", rl("attendance")], ["absent", L("Absent most", "الأكثر غيابًا")], ["marks", rl("marks")], ["student", rl("student")]].map(function (x) {
       return '<button class="btn ' + (type === x[0] ? "primary" : "ghost") + ' sm" data-rpt="' + x[0] + '">' + esc(x[1]) + "</button>";
     }).join(" ");
     var filters = "";
     if (type === "attendance") {
       filters = '<div class="tools"><select class="select wide" data-rpt-fg>' +
         myFormGroups().map(function (f) { return '<option value="' + f.id + '"' + (f.id === ui.rptFg ? " selected" : "") + '>' + esc(nm(f)) + "</option>"; }).join("") +
+        '</select><select class="select wide" data-rpt-month><option value="">' + esc(rl("allMonths")) + "</option>" +
+        attMonths().map(function (m) { return '<option value="' + m + '"' + (m === ui.rptMonth ? " selected" : "") + ">" + esc(monthName(m)) + "</option>"; }).join("") +
+        "</select></div>";
+    } else if (type === "absent") {
+      filters = '<div class="tools"><select class="select wide" data-rpt-fgall>' +
+        '<option value="">' + L("All classes", "كل الفصول") + "</option>" +
+        (D.formGroups || []).map(function (f) { return '<option value="' + f.id + '"' + (f.id === (ui.rptFgAll || "") ? " selected" : "") + ">" + esc(nm(f)) + "</option>"; }).join("") +
         '</select><select class="select wide" data-rpt-month><option value="">' + esc(rl("allMonths")) + "</option>" +
         attMonths().map(function (m) { return '<option value="' + m + '"' + (m === ui.rptMonth ? " selected" : "") + ">" + esc(monthName(m)) + "</option>"; }).join("") +
         "</select></div>";
@@ -5882,6 +5979,13 @@
     if (type === "attendance") {
       var da = reportAttendanceData(ui.rptFg, ui.rptMonth);
       preview = "<p class=\"foot-note\">" + esc(nm(da.fg) + " · " + (ui.rptMonth ? monthName(ui.rptMonth) : rl("allMonths")) + " · " + rl("studentsN", { n: da.rows.length }) + " · " + rl("attendanceRate") + " " + da.totals.rate + "%") + "</p>";
+    } else if (type === "absent") {
+      var da2 = absentMostData(ui.rptFgAll || "", ui.rptMonth);
+      preview = '<p class="foot-note">' + esc((ui.rptMonth ? monthName(ui.rptMonth) : rl("allMonths")) + " · " + L("sorted by absences", "مرتب بالأكثر غيابًا")) + "</p>" +
+        '<section class="card"><table class="rcpt-table"><thead><tr><th>' + L("Student", "الطالب") + "</th><th>" + L("Class", "الفصل") + "</th><th>" + L("Absent", "غياب") + "</th><th>" + L("Late", "تأخير") + "</th><th>" + L("Rate", "النسبة") + "</th></tr></thead><tbody>" +
+        (da2.map(function (r) {
+          return "<tr><td>" + esc(r.name) + "</td><td>" + esc(r.fg) + "</td><td><strong>" + r.a + "</strong></td><td>" + r.l + "</td><td>" + r.rate + "%</td></tr>";
+        }).join("") || '<tr><td colspan="5">' + L("No absences recorded.", "مفيش غياب متسجل.") + "</td></tr>") + "</tbody></table></section>";
     } else if (type === "marks") {
       var dm = reportMarksData(ui.rptClass);
       preview = "<p class=\"foot-note\">" + esc(nm(dm.subject) + " · " + nm(fgById(dm.cls.formGroup) || { en: "", ar: "" }) + " · " + rl("average") + " " + dm.avg.term2 + " / 100") + "</p>";
@@ -5899,6 +6003,7 @@
 
   document.addEventListener("change", function (e) {
     var t2 = e.target;
+    if (t2.hasAttribute && t2.hasAttribute("data-rpt-fgall")) { ui.rptFgAll = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-rpt-fg")) { ui.rptFg = t2.value; if (ui.rptType === "student") ui.rptStudent = (studentsIn(ui.rptFg)[0] || D.students[0]).id; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-rpt-month")) { ui.rptMonth = t2.value; render(); return; }
     if (t2.hasAttribute && t2.hasAttribute("data-rpt-class")) { ui.rptClass = t2.value; render(); return; }
