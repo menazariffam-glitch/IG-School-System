@@ -668,7 +668,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.7";
+  var APP_VERSION = "v0.8";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -862,6 +862,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       descEn: "Students pick their subjects; each subject carries its board exam entry and statement.",
       descAr: "الطلاب يختاروا المواد، وكل مادة لها بيانات امتحان البورد والبيان." },
 
+    { id: "alerts", group: "people", en: "Guardian alerts", ar: "تنبيهات أولياء الأمور", icon: "flag", built: true,
+      descEn: "Automatic alerts to the guardian when a student is absent or scores below 50 in a subject.",
+      descAr: "تنبيهات تلقائية لولي الأمر لما الطالب يغيب أو يجيب أقل من 50 في مادة." },
     { id: "examtimetable", group: "assess", en: "Exam timetable", ar: "جدول الامتحانات", icon: "calendar", built: true,
       descEn: "Exam sittings with date, room, committee and invigilators, and a seat number for every student.",
       descAr: "جلسات الامتحان بالتاريخ والقاعة واللجنة والمراقبين، ورقم جلوس لكل طالب." },
@@ -1028,7 +1031,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "examtimetable", "bus", "audit"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "examtimetable", "alerts", "bus", "audit"].indexOf(r.path) >= 0) return moduleTitle(r.path);
     if (r.path === "account") return L("Student account", "كشف حساب الطالب");
     if (r.path === "report") return L("Report card", "تقرير الطالب");
     if (r.path === "statement") return L("Subject statement", "بيان المواد");
@@ -2725,6 +2728,34 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
 
 
+
+  /* ---------- guardian alerts ---------- */
+  function alertList() {
+    var all = (D.alerts || []).slice().sort(function (a, b) { return String(a.created) < String(b.created) ? 1 : -1; });
+    if (isPupilRole()) return all.filter(function (a) { return String(a.studentId) === String(session.personId); });
+    return all;
+  }
+  function alertsScreen() {
+    var isStaff = session.role === "admin" || session.role === "teacher";
+    var list = alertList();
+    var unread = list.filter(function (a) { return String(a.read) !== "yes"; }).length;
+    var rows = list.map(function (a) {
+      var st = studentById(a.studentId);
+      var done = String(a.read) === "yes";
+      return '<div class="row plain"><span class="row-main"><strong>' + esc(a.message || "") + "</strong>" +
+        '<span class="muted small">' + (isStaff ? esc(st ? personName(st) : a.studentId) + " · " : "") + esc(fmtWhen(a.created)) + " · " + esc(a.type || "") + "</span></span>" +
+        (done ? '<span class="chip chip-brand">' + L("Seen", "اتقرأ") + "</span>" : '<button class="btn ghost sm" data-alert-read="' + a.id + '">' + L("Got it", "تمام") + "</button>") + "</div>";
+    }).join("");
+    return '<div class="page"><h3 class="sub-label">' + L("Guardian alerts", "تنبيهات ولي الأمر") + "</h3>" +
+      '<p class="muted small">' + (isStaff
+        ? L("Alerts go out when a student is marked absent, or scores below 50 in a subject.", "التنبيهات بتتبعت لما الطالب يتسجل غايب، أو يجيب أقل من 50 في مادة.")
+        : L("You see alerts about absence and weak grades for your child.", "بتشوف تنبيهات الغياب والدرجات الضعيفة لابنك.")) + "</p>" +
+      (unread ? '<p class="muted small">' + L("New", "جديد") + ": " + unread + "</p>" : "") +
+      (isStaff ? '<div class="tools"><button class="btn ghost sm" data-action="alert-scan">' + L("Scan attendance and marks now", "افحص الحضور والدرجات دلوقتي") + "</button></div>" : "") +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("No alerts yet.", "مفيش تنبيهات لسه.") + "</p>") + "</div></div>";
+  }
+
+
   /* ---------- exam timetable ---------- */
   function committeeById(id) { return (D.examCommittees || []).filter(function (c) { return String(c.id) === String(id); })[0] || null; }
   function sittingsFor(id) { return (D.examSittings || []).filter(function (s) { return String(s.id) === String(id); })[0] || null; }
@@ -4099,6 +4130,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.busRoutes = (snap.busRoutes || []).map(function (x) { return { id: String(x.id || ""), name: x.name || "", driver: x.driver || "", driverPhone: String(x.driverPhone || ""), vehicle: x.vehicle || "", capacity: Number(x.capacity) || 0 }; });
     out.busStops = (snap.busStops || []).map(function (x) { return { id: String(x.id || ""), routeId: String(x.routeId || ""), name: x.name || "", pickup: String(x.pickup || ""), dropoff: String(x.dropoff || "") }; });
     out.busRiders = (snap.busRiders || []).map(function (x) { return { id: String(x.id || ""), routeId: String(x.routeId || ""), stopId: String(x.stopId || ""), studentId: String(x.studentId || "") }; });
+    out.alerts = (snap.alerts || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), type: x.type || "", ref: x.ref || "", message: x.message || "", created: String(x.created || ""), read: String(x.read || "") }; });
     out.examCommittees = (snap.examCommittees || []).map(function (x) { return { id: String(x.id || ""), name: x.name || "", room: x.room || "", invigilators: String(x.invigilators || "") }; });
     out.examSittings = (snap.examSittings || []).map(function (x) { return { id: String(x.id || ""), subjectId: String(x.subjectId || ""), board: x.board || "", code: String(x.code || ""), session: String(x.session || ""), date: String(x.date || "").slice(0, 10), start: String(x.start || ""), end: String(x.end || ""), committeeId: String(x.committeeId || "") }; });
     out.examSeats = (snap.examSeats || []).map(function (x) { return { id: String(x.id || ""), sittingId: String(x.sittingId || ""), studentId: String(x.studentId || ""), seat: String(x.seat || "") }; });
@@ -4506,6 +4538,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "account") inner = accountScreen(r.id);
     else if (r.path === "remarks") inner = remarksScreen();
     else if (r.path === "examtimetable") inner = examTimetableScreen();
+    else if (r.path === "alerts") inner = alertsScreen();
     else if (r.path === "examsitting") inner = examSittingScreen(r.id);
     else if (r.path === "choices") inner = choicesScreen();
     else if (r.path === "statement") inner = statementScreen(r.id);
@@ -4528,7 +4561,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-exp-del],[data-com-del],[data-sit-del],[data-remark-ok],[data-remark-no],[data-remark-parent],[data-remark-send],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-exp-del],[data-com-del],[data-sit-del],[data-alert-read],[data-remark-ok],[data-remark-no],[data-remark-parent],[data-remark-send],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -4629,6 +4662,17 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }
     if (el.hasAttribute("data-pay-del")) {
       apiPost({ action: "paymentDelete", id: el.getAttribute("data-pay-del") }).then(function () { refreshSimple(["payments"]); });
+      return;
+    }
+    if (el.hasAttribute("data-alert-read")) {
+      apiPost({ action: "alertRead", id: el.getAttribute("data-alert-read") }).then(function () { refreshSimple(["alerts"]); });
+      return;
+    }
+    if (a === "alert-scan") {
+      apiPost({ action: "alertScan" }).then(function (res) {
+        var n = res && res.result ? res.result.created : 0;
+        refreshSimple(["alerts"], function () { toast(L("Alerts created: " + n, "تنبيهات جديدة: " + n)); });
+      });
       return;
     }
     if (el.hasAttribute("data-com-del")) {
