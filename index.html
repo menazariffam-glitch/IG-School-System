@@ -2695,6 +2695,13 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
 
   /* ---------- transport (bus) ---------- */
+  function fmtTime(v) {
+    var s = String(v == null ? "" : v);
+    var m = s.match(/T(\d\d:\d\d)/);
+    if (m) return m[1];
+    if (/^\d\d:\d\d/.test(s)) return s.slice(0, 5);
+    return s;
+  }
   function busRouteById(id) { return (D.busRoutes || []).filter(function (r) { return String(r.id) === String(id); })[0] || null; }
   function busStopsFor(rid) { return (D.busStops || []).filter(function (s) { return String(s.routeId) === String(rid); }).sort(function (a, b) { return String(a.pickup || "").localeCompare(String(b.pickup || "")); }); }
   function busRidersFor(rid) { return (D.busRiders || []).filter(function (r) { return String(r.routeId) === String(rid); }); }
@@ -2708,8 +2715,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       return '<div class="page"><section class="card"><h3 class="sub-label">' + L("My bus", "الأتوبيس") + "</h3>" +
         '<div class="rcpt-row"><span>' + L("Route", "الخط") + "</span><strong>" + esc(route ? route.name : "-") + "</strong></div>" +
         '<div class="rcpt-row"><span>' + L("Stop", "الموقف") + "</span><strong>" + esc(stop ? stop.name : "-") + "</strong></div>" +
-        '<div class="rcpt-row"><span>' + L("Pick-up", "ميعاد الرحلة") + "</span><strong>" + esc(stop ? (stop.pickup || "-") : "-") + "</strong></div>" +
-        '<div class="rcpt-row"><span>' + L("Drop-off", "ميعاد الرجوع") + "</span><strong>" + esc(stop ? (stop.dropoff || "-") : "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Pick-up", "ميعاد الرحلة") + "</span><strong>" + esc(stop ? (fmtTime(stop.pickup) || "-") : "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Drop-off", "ميعاد الرجوع") + "</span><strong>" + esc(stop ? (fmtTime(stop.dropoff) || "-") : "-") + "</strong></div>" +
         '<div class="rcpt-row"><span>' + L("Driver", "السواق") + "</span><strong>" + esc(route ? (route.driver || "-") : "-") + "</strong></div>" +
         '<div class="rcpt-row"><span>' + L("Phone", "التليفون") + "</span><strong>" + (route && route.driverPhone ? '<a href="tel:' + esc(route.driverPhone) + '">' + esc(route.driverPhone) + "</a>" : "-") + "</strong></div>" +
         '<div class="rcpt-row"><span>' + L("Vehicle", "العربية") + "</span><strong>" + esc(route ? (route.vehicle || "-") : "-") + "</strong></div>" +
@@ -2726,7 +2733,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       var stopRows = stops.map(function (s) {
         var n = riders.filter(function (x) { return String(x.stopId) === String(s.id); }).length;
         return '<div class="row plain"><span class="row-main"><strong>' + esc(s.name) + "</strong>" +
-          '<span class="muted small">' + esc(L("Pick-up", "الرحلة")) + " " + esc(s.pickup || "-") + " · " + esc(L("Drop-off", "الرجوع")) + " " + esc(s.dropoff || "-") + " · " + n + " " + esc(L("students", "طالب")) + "</span></span>" +
+          '<span class="muted small">' + esc(L("Pick-up", "الرحلة")) + " " + esc(fmtTime(s.pickup) || "-") + " · " + esc(L("Drop-off", "الرجوع")) + " " + esc(fmtTime(s.dropoff) || "-") + " · " + n + " " + esc(L("students", "طالب")) + "</span></span>" +
           '<button class="btn ghost sm" data-stop-del="' + s.id + '">' + L("Delete", "حذف") + "</button></div>";
       }).join("");
       var riderRows = riders.map(function (x) {
@@ -2736,7 +2743,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
           '<span class="muted small">' + esc(fg ? nm(fg) : "") + " · " + esc(stopName(x.stopId) || L("No stop", "بدون موقف")) + "</span></span>" +
           '<button class="btn ghost sm" data-rider-del="' + x.id + '">' + L("Remove", "إزالة") + "</button></div>";
       }).join("");
-      var stopOpts = stops.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + " · " + esc(s.pickup || "") + "</option>"; }).join("");
+      var stopOpts = stops.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + " · " + esc(fmtTime(s.pickup)) + "</option>"; }).join("");
       var kids = (D.students || []).slice().sort(function (a, b) { return personName(a) < personName(b) ? -1 : 1; }).map(function (st) {
         var fg2 = fgById(st.formGroup);
         return '<option value="' + st.id + '">' + esc(personName(st)) + " · " + esc(fg2 ? nm(fg2) : "") + "</option>";
