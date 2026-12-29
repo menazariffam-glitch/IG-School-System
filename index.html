@@ -2292,7 +2292,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
         '<span class="muted small">' + esc(x.yearGroup || "") + " · " + esc(x.guardian || "") + " · " + esc(x.phone || "") + "</span></span>" +
         '<span class="chip ' + (x.status === "accepted" ? "chip-brand" : "chip-quiet") + '">' + esc(x.status) + "</span>" +
         (isAdmin ? '<button class="btn ghost sm" data-app-ok="' + x.id + '">' + L("Accept", "قبول") + "</button>" +
-          '<button class="btn ghost sm" data-app-no="' + x.id + '">' + L("Reject", "رفض") + "</button>" : "") + "</div>";
+          '<button class="btn ghost sm" data-app-no="' + x.id + '">' + L("Reject", "رفض") + "</button>" +
+          '<button class="btn ghost sm" data-app-del="' + x.id + '">' + L("Delete", "حذف") + "</button>" : "") + "</div>";
     }).join("");
     var form = '<section class="card"><h3 class="sub-label">' + L("Apply for a place", "تقديم لطلب التحاق") + "</h3>" +
       '<form class="user-form" data-form="apply"><div class="uf-grid">' +
@@ -4012,7 +4013,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -4113,6 +4114,14 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }
     if (el.hasAttribute("data-pay-del")) {
       apiPost({ action: "paymentDelete", id: el.getAttribute("data-pay-del") }).then(function () { refreshSimple(["payments"]); });
+      return;
+    }
+    if (el.hasAttribute("data-app-del")) {
+      if (!window.confirm(L("Delete this application? Any student account it created is removed too.", "تحذف الطلب؟ وأي حساب طالب اتعمل منه هيتحذف كمان."))) return;
+      apiPost({ action: "appDelete", id: el.getAttribute("data-app-del") }).then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["applications", "students", "accounts"], function () { toast(L("Application deleted.", "الطلب اتحذف.")); });
+        else toast(L("Could not delete.", "مش قادر يحذف."));
+      });
       return;
     }
     if (el.hasAttribute("data-fee-del")) {
