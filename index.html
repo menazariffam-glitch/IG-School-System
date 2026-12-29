@@ -848,6 +848,9 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       descEn: "Students pick their subjects; each subject carries its board exam entry and statement.",
       descAr: "الطلاب يختاروا المواد، وكل مادة لها بيانات امتحان البورد والبيان." },
 
+    { id: "remarks", group: "assess", en: "Re-mark requests", ar: "إعادة التصحيح", icon: "edit", built: true,
+      descEn: "A student asks for a re-mark, the exams officer approves, the parent approves, then it goes to Cambridge or Edexcel.",
+      descAr: "الطالب يطلب إعادة تصحيح، مسؤول الامتحانات يوافق، ولي الأمر يوافق، وبعدين تروح لكامبريدج أو إيدكسل." },
     { id: "termreports", group: "assess", en: "Term reports", ar: "تقارير الترم", icon: "file", built: true,
       descEn: "Report card per student: marks, attendance, effort, teacher comment and signatures.",
       descAr: "تقرير لكل طالب: الدرجات والحضور والاجتهاد وتعليق المدرس والتوقيعات." },
@@ -1008,7 +1011,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "bus", "audit"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "bus", "audit"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (r.path === "account") return L("Student account", "كشف حساب الطالب");
     if (r.path === "report") return L("Report card", "تقرير الطالب");
     if (r.path === "statement") return L("Subject statement", "بيان المواد");
     var map = { home: "home", students: "students", classes: "classes", timetable: "timetable", staff: "staff", users: "users", settings: "settings" };
@@ -2694,6 +2698,161 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   }
 
 
+
+
+  /* ---------- re-mark requests ---------- */
+  function remarkList() { return (D.remarks || []).slice().sort(function (a, b) { return String(a.created) < String(b.created) ? 1 : -1; }); }
+  function remarkFor(sid) { return remarkList().filter(function (r) { return String(r.studentId) === String(sid); }); }
+  function remarkChip(r) {
+    var map = {
+      requested: [L("Waiting for the exams officer", "في انتظار مسؤول الامتحانات"), "chip-quiet"],
+      officer_ok: [L("Officer approved - waiting for the parent", "تمت موافقة المسؤول - في انتظار ولي الأمر"), ""],
+      approved: [L("Approved - ready to send to the board", "تمت الموافقة - جاهز للإرسال للبورد"), "chip-brand"],
+      submitted: [L("Sent to the board", "تم الإرسال للبورد"), "chip-brand"],
+      rejected: [L("Rejected", "مرفوض"), ""]
+    };
+    var m = map[r.status] || [r.status, "chip-quiet"];
+    return '<span class="chip ' + m[1] + '">' + m[0] + "</span>";
+  }
+  function remarkSubjectLabel(subjectId, board, code) {
+    var s = subjectById(subjectId);
+    return esc(s ? nm(s) : subjectId) + (board ? " · " + esc(board) : "") + (code ? " · " + esc(fmtCode(code)) : "");
+  }
+  function remarksScreen() {
+    var role = session.role;
+    var isStaff = role === "admin" || role === "teacher";
+    var me = isPupilRole() ? String(session.personId || "") : "";
+    var mine = me ? remarkFor(me) : [];
+    var list = isStaff ? remarkList() : mine;
+
+    var rows = list.map(function (r) {
+      var st = studentById(r.studentId);
+      var actions = "";
+      if (isStaff && (r.status === "requested" || r.status === "officer_ok" || r.status === "approved")) {
+        if (!r.officer) actions += '<button class="btn ghost sm" data-remark-ok="' + r.id + '">' + L("Officer approve", "موافقة المسؤول") + "</button>" +
+          '<button class="btn ghost sm" data-remark-no="' + r.id + '">' + L("Reject", "رفض") + "</button>";
+        else if (!r.parent) actions += '<button class="btn ghost sm" data-remark-parent="' + r.id + '">' + L("Parent approves (on their behalf)", "موافقة ولي الأمر (نيابة عنه)") + "</button>";
+        if (r.officer && r.parent && r.status !== "submitted") actions += '<button class="btn primary sm" data-remark-send="' + r.id + '">' + L("Send to the board", "إرسال للبورد") + "</button>";
+      }
+      if (role === "parent" && String(r.studentId) === String(session.personId) && r.officer && !r.parent && r.status !== "rejected") {
+        actions += '<button class="btn primary sm" data-remark-parent="' + r.id + '">' + L("Approve", "موافقة") + "</button>";
+      }
+      return '<div class="row plain"><span class="row-main"><strong>' + remarkSubjectLabel(r.subjectId, r.board, r.code) + "</strong>" +
+        '<span class="muted small">' + (isStaff ? esc(st ? personName(st) : r.studentId) + " · " : "") + esc(r.session || "") + " · " + esc(r.reason || "") + "</span>" +
+        '<span class="muted small">' + esc(r.created || "") + (r.officer ? " · " + L("officer", "المسؤول") + " " + esc(r.officer) : "") + (r.parent ? " · " + L("parent", "ولي الأمر") + " " + esc(r.parent) : "") + (r.ref ? " · " + L("board ref", "مرجع البورد") + " " + esc(r.ref) : "") + "</span></span>" +
+        remarkChip(r) + actions + "</div>";
+    }).join("");
+
+    var form = "";
+    if (isPupilRole() && role === "student") {
+      var entries = (D.examEntries || []).filter(function (e) {
+        return (D.subjectChoices || []).some(function (c) { return String(c.studentId) === me && String(c.subjectId) === String(e.subjectId) && String(c.status) === "approved"; });
+      });
+      if (!entries.length) {
+        form = '<p class="foot-note">' + L("You have no approved exam entries yet, so there is nothing to re-mark.", "مفيش مواد امتحان معتمدة لسه، فمفيش حاجة تتطلب إعادة تصحيح.") + "</p>";
+      } else {
+        form = '<section class="card"><h3 class="sub-label">' + L("Request a re-mark", "طلب إعادة تصحيح") + "</h3>" +
+          '<form class="user-form" data-form="remark"><div class="uf-grid">' +
+          '<label>' + L("Subject", "المادة") + '<select class="select" data-remark-f="entry">' + entries.map(function (e) {
+            return '<option value="' + e.id + '">' + remarkSubjectLabel(e.subjectId, e.board, e.code) + "</option>";
+          }).join("") + "</select></label>" +
+          '<label>' + L("Why", "السبب") + '<input data-remark-f="reason" placeholder="' + esc(L("I expected a higher grade", "كنت متوقع درجة أعلى")) + '"></label></div>' +
+          '<p class="form-err" id="remarkErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Send request", "إرسال الطلب") + "</button></div></form></section>";
+      }
+    }
+    return '<div class="page"><h3 class="sub-label">' + L("Re-mark requests", "طلبات إعادة التصحيح") + "</h3>" +
+      '<p class="muted small">' + (isStaff
+        ? L("A student asks for a re-mark, the exams officer approves and the parent approves, then the officer sends it to Cambridge or Edexcel.", "الطالب يطلب إعادة تصحيح، مسؤول الامتحانات يوافق وولي الأمر يوافق، وبعدين المسؤول يبعتها لكامبريدج أو إيدكسل.")
+        : L("Your request goes to the exams officer first, then to your parent, then to the exam board.", "طلبك بيروح لمسؤول الامتحانات الأول، بعدين لولي أمرك، وبعدين للبورد.")) + "</p>" +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("No requests yet.", "مفيش طلبات لسه.") + "</p>") + "</div>" + form + "</div>";
+  }
+  function saveRemark(form) {
+    var v = function (k) { var el = form.querySelector("[data-remark-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("remarkErr");
+    if (!String(v("reason")).trim()) { if (err) err.textContent = L("Say why you want a re-mark.", "اكتب سبب طلب إعادة التصحيح."); return; }
+    apiPost({ action: "remarkSave", entryId: v("entry"), reason: v("reason") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["remarks"], function () { toast(L("Request sent.", "الطلب اتبعت.")); });
+        else if (err) err.textContent = L("Could not send.", "مش قادر يبعت.");
+      }).catch(function () { if (err) err.textContent = L("Could not send.", "مش قادر يبعت."); });
+  }
+
+
+  /* ---------- student account ---------- */
+  function accountScreen(sid) {
+    var st = studentById(sid);
+    if (!st) return '<div class="page"><p class="empty">' + L("Student not found.", "الطالب مش موجود.") + "</p></div>";
+    if (isPupilRole() && String(session.personId) !== String(sid)) return '<div class="page"><p class="empty">' + L("Not allowed.", "مش مسموح.") + "</p></div>";
+    var fg = fgById(st.formGroup);
+    var bal = studentBalance(sid);
+    var fees = studentFees(sid);
+    var rows = fees.map(function (f) {
+      var d = feeDiscount(sid, f), net = feeNet(sid, f), paid = feePaid(f.id, sid), lf = feeLate(sid, f);
+      var left = net + lf - paid;
+      return "<tr><td>" + esc(f.name) + (f.term ? '<span class="muted small"> · ' + esc(f.term) + "</span>" : "") + "</td><td>" + esc(f.due || "") + "</td><td>" + money(net) + "</td><td>" + (d.value > 0 ? money(d.value) : "-") + "</td><td>" + (lf > 0 ? money(lf) : "-") + "</td><td>" + money(paid) + "</td><td><strong>" + money(left) + "</strong></td></tr>";
+    }).join("");
+    var pays = (D.payments || []).filter(function (p) { return String(p.studentId) === String(sid); })
+      .sort(function (a, b) { return a.date < b.date ? 1 : -1; })
+      .map(function (p) {
+        var f = (D.fees || []).filter(function (x) { return String(x.id) === String(p.feeId); })[0];
+        return '<div class="row plain"><span class="row-main"><strong>' + money(p.amount) + " " + L("EGP", "ج.م") + "</strong>" +
+          '<span class="muted small">' + esc(p.date) + " · " + esc(f ? f.name : "") + " · " + esc(p.method || "") + " · " + esc(p.receipt || "") + "</span></span>" +
+          '<button class="btn ghost sm" data-fee-rcpt="' + p.id + '">' + L("Receipt", "إيصال") + "</button></div>";
+      }).join("");
+    return '<div class="page receipt-page"><div class="no-print tools">' +
+      '<button class="btn primary" data-print="1">' + L("Print statement", "طباعة كشف الحساب") + "</button>" +
+      '<a class="btn ghost" href="#/finance">' + L("Back", "رجوع") + "</a></div>" +
+      '<section class="card receipt-card"><div class="rcpt-top"><div><h2>' + esc(L(D.school.nameEn, D.school.nameAr)) + "</h2>" +
+      '<p class="muted small">' + L("Student account", "كشف حساب الطالب") + " · " + esc(nm(D.school.term)) + " · " + esc(D.school.year) + '</p></div><div class="logo">IG</div></div>' +
+      '<div class="rcpt-row"><span>' + L("Student", "الطالب") + "</span><strong>" + esc(personName(st)) + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Form group", "الفصل") + "</span><strong>" + esc(fg ? nm(fg) : "-") + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Billed", "المطلوب") + "</span><strong>" + money(bal.due - bal.discount) + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Paid", "المدفوع") + "</span><strong>" + money(bal.paid) + "</strong></div>" +
+      (bal.late > 0 ? '<div class="rcpt-row"><span>' + L("Late fee", "غرامة تأخير") + "</span><strong>" + money(bal.late) + "</strong></div>" : "") +
+      '<div class="rcpt-row"><span>' + L("Balance", "الباقي") + "</span><strong>" + money(bal.balance) + "</strong></div>" +
+      '<table class="matrix" style="margin-top:12px"><thead><tr><th>' + L("Fee", "الرسم") + "</th><th>" + L("Due", "الاستحقاق") + "</th><th>" + L("Net", "الصافي") + "</th><th>" + L("Discount", "خصم") + "</th><th>" + L("Late", "غرامة") + "</th><th>" + L("Paid", "مدفوع") + "</th><th>" + L("Balance", "الباقي") + "</th></tr></thead><tbody>" +
+      (rows || '<tr><td colspan="7">' + L("No fees yet.", "مفيش رسوم لسه.") + "</td></tr>") + "</tbody></table>" +
+      "</section>" +
+      '<h3 class="sub-label no-print">' + L("Payments", "المدفوعات") + "</h3>" +
+      '<div class="list no-print">' + (pays || '<p class="foot-note">' + L("No payments yet.", "مفيش مدفوعات لسه.") + "</p>") + "</div></div>";
+  }
+
+  /* ---------- expenses ---------- */
+  function expenseList() { return (D.expenses || []).slice().sort(function (a, b) { return String(a.date) < String(b.date) ? 1 : -1; }); }
+  function expenseTotal() { var t = 0; expenseList().forEach(function (x) { t += Number(x.amount) || 0; }); return t; }
+  function expensesCard() {
+    var rows = expenseList().slice(0, 20).map(function (x) {
+      return '<div class="row plain"><span class="row-main"><strong>' + esc(x.payee || x.category || "") + "</strong>" +
+        '<span class="muted small">' + esc(x.date || "") + " · " + esc(x.category || "") + (x.note ? " · " + esc(x.note) : "") + "</span></span>" +
+        '<span class="chip">' + money(x.amount) + "</span>" +
+        '<button class="btn ghost sm" data-exp-del="' + x.id + '">' + L("Delete", "حذف") + "</button></div>";
+    }).join("");
+    return '<h3 class="sub-label">' + L("Expenses", "المصروفات") + "</h3>" +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("No expenses recorded.", "مفيش مصروفات مسجلة.") + "</p>") + "</div>" +
+      '<section class="card"><h3 class="sub-label">' + L("Record an expense", "تسجيل مصروف") + "</h3>" +
+      '<form class="user-form" data-form="expense"><div class="uf-grid">' +
+      '<label>' + L("Date", "التاريخ") + '<input data-exp-f="date" type="date" value="' + todayISO() + '"></label>' +
+      '<label>' + L("Category", "النوع") + '<select class="select" data-exp-f="category">' +
+      [["salaries", "Salaries", "رواتب"], ["rent", "Rent", "إيجار"], ["utilities", "Utilities", "مرافق"], ["maintenance", "Maintenance", "صيانة"], ["supplies", "Supplies", "مستلزمات"], ["transport", "Transport", "مواصلات"], ["other", "Other", "أخرى"]].map(function (c) {
+        return '<option value="' + c[0] + '">' + L(c[1], c[2]) + "</option>";
+      }).join("") + "</select></label>" +
+      '<label>' + L("Paid to", "مدفوع لـ") + '<input data-exp-f="payee"></label>' +
+      '<label>' + L("Amount (EGP)", "المبلغ (ج.م)") + '<input data-exp-f="amount" type="number" min="1" value="1000"></label>' +
+      '<label>' + L("Note", "ملاحظة") + '<input data-exp-f="note"></label></div>' +
+      '<p class="form-err" id="expErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Save expense", "حفظ المصروف") + "</button></div></form></section>";
+  }
+  function saveExpense(form) {
+    var v = function (k) { var el = form.querySelector("[data-exp-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("expErr");
+    if (!(Number(v("amount")) > 0)) { if (err) err.textContent = L("Enter an amount.", "اكتب المبلغ."); return; }
+    apiPost({ action: "expenseSave", date: v("date"), category: v("category"), payee: v("payee"), amount: Number(v("amount")) || 0, note: v("note") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["expenses"], function () { toast(L("Expense saved.", "المصروف اتحفظ.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+
+
   /* ---------- transport (bus) ---------- */
   function fmtWhen(v) {
     var s = String(v == null ? "" : v);
@@ -3033,7 +3192,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
           '<span class="muted small">' + L("paid", "مدفوع") + " " + money(paid) + " / " + money(net) +
           (d.value > 0 ? " · " + L("discount", "خصم") + " " + money(d.value) : "") +
           (lf > 0 ? " · " + L("late fee", "غرامة") + " " + money(lf) : "") + "</span>" + instChips(k.id, f) + "</span>" +
-          '<span class="chip ' + (left > 0 ? "" : "chip-brand") + '">' + (left > 0 ? money(left) : L("Paid", "مسدد")) + "</span></div>";
+          '<span class="chip ' + (left > 0 ? "" : "chip-brand") + '">' + (left > 0 ? money(left) : L("Paid", "مسدد")) + "</span>" +
+          '<a class="btn ghost sm" href="#/account/' + k.id + '">' + L("Account", "الحساب") + "</a></div>";
       }).join("");
       var pays2 = (D.payments || []).filter(function (p) { return String(p.feeId) === String(f.id); })
         .sort(function (x, y) { return x.date < y.date ? 1 : -1; })
@@ -3117,7 +3277,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       .sort(function (x, y) { return y.b.balance - x.b.balance; })
       .slice(0, 8)
       .map(function (x) {
-        return '<a class="row" href="#/student/' + x.s.id + '"><span class="avatar sm">' + initials(x.s) + "</span>" +
+        return '<a class="row" href="#/account/' + x.s.id + '"><span class="avatar sm">' + initials(x.s) + "</span>" +
           '<span class="row-main"><strong>' + esc(personName(x.s)) + "</strong>" +
           '<span class="muted small">' + esc(nm(fgById(x.s.formGroup) || { en: "", ar: "" })) + " · " + L("paid", "مدفوع") + " " + money(x.b.paid) +
           (x.b.late > 0 ? " · " + L("late", "غرامة") + " " + money(x.b.late) : "") + "</span></span>" +
@@ -3138,10 +3298,12 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     return '<div class="page"><section class="card"><h2>' + L("Finance", "المالية") + "</h2>" +
       '<div class="summary"><div class="card"><div class="k">' + L("Billed", "المطلوب") + '</div><div class="v">' + money(tot.billed - tot.discount) + '</div></div>' +
       '<div class="card"><div class="k">' + L("Collected", "المحصّل") + '</div><div class="v">' + money(tot.collected) + '</div></div>' +
-      '<div class="card"><div class="k">' + L("Outstanding", "المتأخر") + '</div><div class="v">' + money(tot.outstanding) + "</div></div></div>" +
+      '<div class="card"><div class="k">' + L("Outstanding", "المتأخر") + '</div><div class="v">' + money(tot.outstanding) + "</div></div>" +
+      (D.expenses ? '<div class="card"><div class="k">' + L("Expenses", "المصروفات") + '</div><div class="v">' + money(expenseTotal()) + "</div></div>" : "") + "</div>" +
       (tot.discount > 0 || tot.late > 0 ? '<p class="muted small">' + L("Discounts", "خصومات") + " " + money(tot.discount) + " · " + L("Late fees", "غرامات تأخير") + " " + money(tot.late) + "</p>" : "") +
       "</section>" +
       (cards ? '<div class="dept-grid">' + cards + "</div>" : '<p class="foot-note">' + L("No fees yet.", "مفيش رسوم لسه.") + "</p>") +
+      (session.role === "admin" && D.expenses ? expensesCard() : "") +
       '<h3 class="sub-label">' + L("Chasing list", "قائمة المتأخرات") + "</h3>" +
       '<div class="list">' + (owing || '<p class="foot-note">' + L("Nothing outstanding.", "مفيش متأخرات.") + "</p>") + "</div>" +
       form2 + "</div>";
@@ -3787,6 +3949,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.busRoutes = (snap.busRoutes || []).map(function (x) { return { id: String(x.id || ""), name: x.name || "", driver: x.driver || "", driverPhone: String(x.driverPhone || ""), vehicle: x.vehicle || "", capacity: Number(x.capacity) || 0 }; });
     out.busStops = (snap.busStops || []).map(function (x) { return { id: String(x.id || ""), routeId: String(x.routeId || ""), name: x.name || "", pickup: String(x.pickup || ""), dropoff: String(x.dropoff || "") }; });
     out.busRiders = (snap.busRiders || []).map(function (x) { return { id: String(x.id || ""), routeId: String(x.routeId || ""), stopId: String(x.stopId || ""), studentId: String(x.studentId || "") }; });
+    out.remarks = (snap.remarks || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), subjectId: String(x.subjectId || ""), board: x.board || "", code: String(x.code || ""), session: String(x.session || ""), reason: x.reason || "", status: String(x.status || "requested"), officer: x.officer || "", parent: x.parent || "", ref: x.ref || "", created: String(x.created || "").slice(0, 10) }; });
+    if (snap.expenses) out.expenses = (snap.expenses || []).map(function (x) { return { id: String(x.id || ""), date: String(x.date || "").slice(0, 10), category: x.category || "", payee: x.payee || "", amount: Number(x.amount) || 0, note: x.note || "", by: x.by || "" }; });
     out.audit = (snap.audit || []).map(function (x) { return { id: String(x.id || ""), when: String(x.when || ""), user: x.user || "", role: x.role || "", action: x.action || "", target: x.target || "", note: x.note || "" }; });
     out.reportCards = (snap.reportCards || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), term: String(x.term || ""), comment: String(x.comment || ""), effort: String(x.effort || ""), conduct: String(x.conduct || "") }; });
     out.subjectChoices = (snap.subjectChoices || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), subjectId: String(x.subjectId || ""), status: String(x.status || "pending"), created: String(x.created || ""), by: x.by }; });
@@ -4177,6 +4341,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "bus") inner = busScreen(r.id);
     else if (r.path === "audit") inner = auditScreen();
     else if (r.path === "report") inner = reportCardScreen(r.id);
+    else if (r.path === "account") inner = accountScreen(r.id);
+    else if (r.path === "remarks") inner = remarksScreen();
     else if (r.path === "choices") inner = choicesScreen();
     else if (r.path === "statement") inner = statementScreen(r.id);
     else if (r.path === "dataupdater") inner = dataupdaterScreen();
@@ -4198,7 +4364,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-exp-del],[data-remark-ok],[data-remark-no],[data-remark-parent],[data-remark-send],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -4299,6 +4465,30 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     }
     if (el.hasAttribute("data-pay-del")) {
       apiPost({ action: "paymentDelete", id: el.getAttribute("data-pay-del") }).then(function () { refreshSimple(["payments"]); });
+      return;
+    }
+    if (el.hasAttribute("data-remark-ok")) {
+      apiPost({ action: "remarkOfficer", id: el.getAttribute("data-remark-ok"), decision: "approve" }).then(function () { refreshSimple(["remarks"]); });
+      return;
+    }
+    if (el.hasAttribute("data-remark-no")) {
+      if (!window.confirm(L("Reject this re-mark request?", "ترفض طلب إعادة التصحيح ده؟"))) return;
+      apiPost({ action: "remarkOfficer", id: el.getAttribute("data-remark-no"), decision: "reject" }).then(function () { refreshSimple(["remarks"]); });
+      return;
+    }
+    if (el.hasAttribute("data-remark-parent")) {
+      apiPost({ action: "remarkParent", id: el.getAttribute("data-remark-parent"), decision: "approve" }).then(function () { refreshSimple(["remarks"]); });
+      return;
+    }
+    if (el.hasAttribute("data-remark-send")) {
+      var ref0 = window.prompt(L("Board reference (optional)", "مرجع البورد (اختياري)"), "");
+      if (ref0 === null) return;
+      apiPost({ action: "remarkSubmit", id: el.getAttribute("data-remark-send"), ref: ref0 }).then(function () { refreshSimple(["remarks"], function () { toast(L("Sent to the board.", "اتبعت للبورد.")); }); });
+      return;
+    }
+    if (el.hasAttribute("data-exp-del")) {
+      if (!window.confirm(L("Delete this expense?", "تحذف المصروف ده؟"))) return;
+      apiPost({ action: "expenseDelete", id: el.getAttribute("data-exp-del") }).then(function () { refreshSimple(["expenses"]); });
       return;
     }
     if (el.hasAttribute("data-bus-del")) {
@@ -4551,6 +4741,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (discf) { e.preventDefault(); saveDiscount(discf); return; }
     var resf = e.target.closest('[data-form="resource"]');
     if (resf) { e.preventDefault(); saveResource(resf); return; }
+    var rmf = e.target.closest('[data-form="remark"]');
+    if (rmf) { e.preventDefault(); saveRemark(rmf); return; }
+    var expf = e.target.closest('[data-form="expense"]');
+    if (expf) { e.preventDefault(); saveExpense(expf); return; }
     var busf = e.target.closest('[data-form="bus"]');
     if (busf) { e.preventDefault(); saveBus(busf); return; }
     var stopf = e.target.closest('[data-form="busstop"]');
