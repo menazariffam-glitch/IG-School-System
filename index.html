@@ -406,6 +406,12 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 .exam-title{font-size:1.15rem;font-weight:700;margin:0 0 10px;color:#0f172a}
 @media print{.exam-card{border:none}}
 
+/* homework marking line */
+.hw-line{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.hw-line input{padding:9px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:14px;background:var(--surface);color:var(--ink)}
+.hw-line .hw-mark{width:84px}
+.hw-line .hw-comment{flex:1;min-width:150px}
+
 </style>
 </head>
 <body>
@@ -668,7 +674,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.9";
+  var APP_VERSION = "v0.10";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -1031,7 +1037,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "examtimetable", "alerts", "bus", "audit"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports", "remarks", "examtimetable", "alerts", "bus", "audit", "homework"].indexOf(r.path) >= 0) return moduleTitle(r.path);
     if (r.path === "account") return L("Student account", "كشف حساب الطالب");
     if (r.path === "report") return L("Report card", "تقرير الطالب");
     if (r.path === "statement") return L("Subject statement", "بيان المواد");
@@ -3167,6 +3173,135 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
   }
 
+  /* ---------- homework ---------- */
+  function hwById(id) { return (D.homework || []).filter(function (h) { return String(h.id) === String(id); })[0] || null; }
+  function hwSubsFor(id) { return (D.homeworkSubs || []).filter(function (s) { return String(s.homeworkId) === String(id); }); }
+  function hwSubFor(hid, sid) { var l = hwSubsFor(hid).filter(function (s) { return String(s.studentId) === String(sid); }); return l[0] || null; }
+  function hwKids(classId) { return (D.students || []).filter(function (s) { return String(s.formGroup) === String(classId); }).sort(function (a, b) { return personName(a) < personName(b) ? -1 : 1; }); }
+  function hwStatusText(s) {
+    if (!s) return L("Not handed in", "ما سلّمش");
+    if (String(s.status) === "marked") return L("Marked", "اتصحح");
+    if (String(s.status) === "late") return L("Late", "متأخر");
+    return L("Handed in", "سلّم");
+  }
+  function hwChip(s) {
+    var cls = !s ? "chip-warn" : (String(s.status) === "marked" ? "chip-ok" : (String(s.status) === "late" ? "chip-warn" : "chip-brand"));
+    return '<span class="chip ' + cls + '">' + hwStatusText(s) + "</span>";
+  }
+  function hwMarkText(h, s) {
+    if (!s || s.mark === "" || s.mark == null) return "";
+    return String(s.mark) + (h && Number(h.maxMark) ? " / " + h.maxMark : "");
+  }
+  function hwPupilScreen() {
+    var st = studentById(session.personId);
+    var cls = st ? String(st.formGroup) : "";
+    var list = (D.homework || []).filter(function (h) { return !cls || String(h.classId) === cls; })
+      .sort(function (a, b) { return String(a.due || a.date) < String(b.due || b.date) ? 1 : -1; });
+    var rows = list.map(function (h) {
+      var sub = subjectById(h.subjectId);
+      var s = hwSubFor(h.id, session.personId);
+      var open = String(ui.hwOpen || "") === String(h.id);
+      var body = "";
+      if (s && s.text) body += '<span class="muted small">' + esc(s.text) + "</span>";
+      if (s && String(s.status) === "marked") body += '<span class="muted small">' + L("Mark", "الدرجة") + ": <strong>" + esc(hwMarkText(h, s) || "-") + "</strong>" + (s.comment ? " · " + esc(s.comment) : "") + "</span>";
+      var done = s && String(s.status) === "marked";
+      var action = done ? "" : '<button class="btn ghost sm" data-hw-open="' + h.id + '">' + (open ? L("Cancel", "إلغاء") : (s ? L("Change what I sent", "عدّل اللي بعتّه") : L("Hand in", "سلّم"))) + "</button>";
+      var form = open ? '<form class="user-form" data-form="hwsub" data-hw="' + h.id + '">' +
+        '<label>' + L("What I did", "اللي عملته") + '<input data-hw-text value="' + esc(s ? s.text : "") + '"></label>' +
+        '<p class="form-err" id="hwsubErr"></p><div class="tools"><button class="btn primary sm" type="submit">' + L("Send", "ابعت") + "</button></div></form>" : "";
+      return '<div class="row plain"><span class="subj-badge">' + esc((sub && sub.short) || "•") + "</span>" +
+        '<span class="row-main"><strong>' + esc(h.title) + "</strong>" +
+        '<span class="muted small">' + esc(nm(sub || { en: h.subjectId, ar: h.subjectId })) + " · " + L("Due", "التسليم") + " " + esc(h.due || h.date || "-") + "</span>" +
+        (h.details ? '<span class="muted small">' + esc(h.details) + "</span>" : "") + body + "</span>" +
+        hwChip(s) + action + "</div>" + (form ? '<div class="row plain">' + form + "</div>" : "");
+    }).join("");
+    return '<div class="page"><h3 class="sub-label">' + L("Homework", "الواجب") + "</h3>" +
+      '<p class="muted small">' + L("Your class homework, nearest due date first. Hand it in here and the teacher marks it.", "واجب فصلك، الأقرب تسليمًا الأول. سلّمه هنا والمدرس يديك درجة.") + "</p>" +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("No homework yet.", "مفيش واجب لسه.") + "</p>") + "</div></div>";
+  }
+  function homeworkScreen(id) {
+    if (isPupilRole()) return hwPupilScreen();
+    if (id) {
+      var h = hwById(id);
+      if (!h) return '<div class="page"><p class="empty">' + L("Homework not found.", "الواجب مش موجود.") + "</p></div>";
+      var fg = fgById(h.classId), subj = subjectById(h.subjectId);
+      var kids = hwKids(h.classId);
+      var missing = kids.filter(function (k) { return !hwSubFor(h.id, k.id); });
+      var handed = kids.length - missing.length;
+      var maxM = Number(h.maxMark) || 100;
+      var kidRows = kids.map(function (k) {
+        var s = hwSubFor(h.id, k.id);
+        var mk = s && s.mark !== "" && s.mark != null ? String(s.mark) : "";
+        var cm = s ? String(s.comment || "") : "";
+        return '<section class="card"><div class="row plain" style="border:0;padding:0"><span class="row-main"><strong>' + esc(personName(k)) + "</strong>" +
+          '<span class="muted small">' + esc(hwStatusText(s)) + (s && s.text ? " · " + esc(s.text) : "") + (s && s.submittedAt ? " · " + esc(s.submittedAt) : "") + "</span></span>" + hwChip(s) + "</div>" +
+          '<div class="hw-line"><input class="hw-mark" data-hw-mark-input="' + h.id + "|" + k.id + '" type="number" min="0" max="' + maxM + '" value="' + esc(mk) + '" placeholder="' + L("Mark", "درجة") + '">' +
+          '<input class="hw-comment" data-hw-comment-input="' + h.id + "|" + k.id + '" value="' + esc(cm) + '" placeholder="' + L("Comment", "تعليق") + '">' +
+          '<button class="btn primary sm" data-hw-mark="' + h.id + "|" + k.id + '">' + L("Save", "احفظ") + "</button></div></section>";
+      }).join("");
+      return '<div class="page">' +
+        '<div class="no-print tools"><a class="btn ghost" href="#/homework">' + L("All homework", "كل الواجب") + "</a>" +
+        '<button class="btn ghost" data-hw-del="' + h.id + '">' + L("Delete", "حذف") + "</button></div>" +
+        '<section class="card"><h3 class="sub-label">' + esc(h.title) + "</h3>" +
+        '<div class="rcpt-row"><span>' + L("Class", "الفصل") + "</span><strong>" + esc(fg ? nm(fg) : h.classId) + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Subject", "المادة") + "</span><strong>" + esc(nm(subj || { en: h.subjectId, ar: h.subjectId })) + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Lesson date", "تاريخ الحصة") + "</span><strong>" + esc(h.date || "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Due", "التسليم") + "</span><strong>" + esc(h.due || "-") + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Full mark", "الدرجة من") + "</span><strong>" + maxM + "</strong></div>" +
+        '<div class="rcpt-row"><span>' + L("Handed in", "سلّموا") + "</span><strong>" + handed + " / " + kids.length + "</strong></div>" +
+        (h.details ? '<p class="body-text">' + esc(h.details) + "</p>" : "") + "</section>" +
+        '<section class="card"><h3 class="sub-label">' + L("Follow up", "متابعة") + " · " + missing.length + "</h3>" +
+        (missing.length ? '<p class="body-text">' + esc(missing.map(function (k) { return personName(k); }).join(", ")) + "</p>" : '<p class="muted small">' + L("Everyone has handed it in.", "الكل سلّم.") + "</p>") + "</section>" +
+        '<h3 class="sub-label">' + L("Class list", "قائمة الفصل") + " (" + kids.length + ")</h3>" +
+        (kidRows || '<p class="foot-note">' + L("No students in this class.", "مفيش طلبة في الفصل.") + "</p>") + "</div>";
+    }
+    var list = (D.homework || []).slice().sort(function (a, b) { return String(a.date || "") < String(b.date || "") ? 1 : -1; });
+    var rows = list.map(function (h) {
+      var fg = fgById(h.classId), subj = subjectById(h.subjectId);
+      var kids = hwKids(h.classId);
+      var handed = kids.filter(function (k) { return !!hwSubFor(h.id, k.id); }).length;
+      return '<div class="row plain"><span class="subj-badge">' + esc((subj && subj.short) || "•") + "</span>" +
+        '<span class="row-main"><a href="#/homework/' + h.id + '"><strong>' + esc(h.title) + "</strong></a>" +
+        '<span class="muted small">' + esc(fg ? nm(fg) : h.classId) + " · " + esc(nm(subj || { en: h.subjectId, ar: h.subjectId })) + " · " + L("Due", "التسليم") + " " + esc(h.due || h.date || "-") + " · " + handed + "/" + kids.length + " " + esc(L("handed in", "سلّم")) + "</span></span>" +
+        '<a class="btn ghost sm" href="#/homework/' + h.id + '">' + L("Open", "افتح") + "</a></div>";
+    }).join("");
+    var classOpts = (D.formGroups || []).map(function (f) { return '<option value="' + f.id + '">' + esc(nm(f)) + "</option>"; }).join("");
+    var subjOpts = (D.subjects || []).map(function (s) { return '<option value="' + s.id + '">' + esc(nm(s)) + "</option>"; }).join("");
+    var todayStr = new Date().toISOString().slice(0, 10);
+    var form = '<section class="card"><h3 class="sub-label">' + L("Set homework", "اكتب واجب") + "</h3>" +
+      '<form class="user-form" data-form="hw"><div class="uf-grid">' +
+      '<label>' + L("Class", "الفصل") + '<select class="select" data-hw-f="classId">' + classOpts + "</select></label>" +
+      '<label>' + L("Subject", "المادة") + '<select class="select" data-hw-f="subjectId">' + subjOpts + "</select></label>" +
+      '<label>' + L("Lesson date", "تاريخ الحصة") + '<input data-hw-f="date" type="date" value="' + todayStr + '"></label>' +
+      '<label>' + L("Due", "التسليم") + '<input data-hw-f="due" type="date"></label>' +
+      '<label>' + L("Full mark", "الدرجة من") + '<input data-hw-f="maxMark" type="number" min="0" max="100" value="10"></label>' +
+      '<label>' + L("Title", "العنوان") + '<input data-hw-f="title"></label></div>' +
+      '<label style="display:block;margin-top:8px">' + L("Details", "التفاصيل") + '<input data-hw-f="details"></label>' +
+      '<p class="form-err" id="hwErr"></p><div class="tools"><button class="btn primary" type="submit">' + L("Save homework", "احفظ الواجب") + "</button></div></form></section>";
+    return '<div class="page"><h3 class="sub-label">' + L("Homework", "الواجب") + "</h3>" +
+      '<p class="muted small">' + L("Homework is set per lesson. Open one to see who handed in, mark it, and follow up the missing.", "الواجب بيتكتب لكل حصة. افتحه تشوف مين سلّم، تديه درجة، وتتابع اللي ما سلّمش.") + "</p>" +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("No homework yet.", "مفيش واجب لسه.") + "</p>") + "</div>" + form + "</div>";
+  }
+  function saveHomework(form) {
+    var v = function (k) { var el = form.querySelector("[data-hw-f=" + k + "]"); return el ? el.value : ""; };
+    var err = document.getElementById("hwErr");
+    if (!String(v("title")).trim()) { if (err) err.textContent = L("Title is required.", "العنوان مطلوب."); return; }
+    apiPost({ action: "hwSave", classId: v("classId"), subjectId: v("subjectId"), date: v("date"), due: v("due"), title: v("title"), details: v("details"), maxMark: Number(v("maxMark")) || 0, teacherId: session.personId || "" })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["homework"], function () { toast(L("Homework saved.", "الواجب اتحفظ.")); });
+        else if (err) err.textContent = L("Could not save.", "مش قادر يحفظ.");
+      }).catch(function () { if (err) err.textContent = L("Could not save.", "مش قادر يحفظ."); });
+  }
+  function saveHwSubmission(form) {
+    var t = form.querySelector("[data-hw-text]");
+    var err = document.getElementById("hwsubErr");
+    apiPost({ action: "hwSubmit", homeworkId: form.getAttribute("data-hw"), text: t ? t.value : "" })
+      .then(function (res) {
+        if (res && res.ok) { ui.hwOpen = null; refreshSimple(["homeworkSubs"], function () { toast(L("Handed in.", "اتسلّم.")); }); }
+        else if (err) err.textContent = L("Could not send.", "مش قادر يبعت.");
+      }).catch(function () { if (err) err.textContent = L("Could not send.", "مش قادر يبعت."); });
+  }
+
   /* ---------- audit log ---------- */
   var AUDIT_LABEL = {
     feeSave: ["Fee saved", "حفظ رسم"], feeDelete: ["Fee deleted", "حذف رسم"],
@@ -4130,6 +4265,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.busRoutes = (snap.busRoutes || []).map(function (x) { return { id: String(x.id || ""), name: x.name || "", driver: x.driver || "", driverPhone: String(x.driverPhone || ""), vehicle: x.vehicle || "", capacity: Number(x.capacity) || 0 }; });
     out.busStops = (snap.busStops || []).map(function (x) { return { id: String(x.id || ""), routeId: String(x.routeId || ""), name: x.name || "", pickup: String(x.pickup || ""), dropoff: String(x.dropoff || "") }; });
     out.busRiders = (snap.busRiders || []).map(function (x) { return { id: String(x.id || ""), routeId: String(x.routeId || ""), stopId: String(x.stopId || ""), studentId: String(x.studentId || "") }; });
+    out.homework = (snap.homework || []).map(function (x) { return { id: String(x.id || ""), classId: String(x.classId || ""), subjectId: String(x.subjectId || ""), date: String(x.date || "").slice(0, 10), title: x.title || "", details: x.details || "", due: String(x.due || "").slice(0, 10), maxMark: Number(x.maxMark) || 0, teacherId: String(x.teacherId || ""), created: String(x.created || ""), by: x.by || "" }; });
+    out.homeworkSubs = (snap.homeworkSubs || []).map(function (x) { return { id: String(x.id || ""), homeworkId: String(x.homeworkId || ""), studentId: String(x.studentId || ""), text: x.text || "", submittedAt: String(x.submittedAt || ""), status: String(x.status || "submitted"), mark: (x.mark === "" || x.mark == null) ? "" : String(x.mark), comment: x.comment || "" }; });
     out.alerts = (snap.alerts || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), type: x.type || "", ref: x.ref || "", message: x.message || "", created: String(x.created || ""), read: String(x.read || "") }; });
     out.examCommittees = (snap.examCommittees || []).map(function (x) { return { id: String(x.id || ""), name: x.name || "", room: x.room || "", invigilators: String(x.invigilators || "") }; });
     out.examSittings = (snap.examSittings || []).map(function (x) { return { id: String(x.id || ""), subjectId: String(x.subjectId || ""), board: x.board || "", code: String(x.code || ""), session: String(x.session || ""), date: String(x.date || "").slice(0, 10), start: String(x.start || ""), end: String(x.end || ""), committeeId: String(x.committeeId || "") }; });
@@ -4540,6 +4677,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "remarks") inner = remarksScreen();
     else if (r.path === "examtimetable") inner = examTimetableScreen();
     else if (r.path === "alerts") inner = alertsScreen();
+    else if (r.path === "homework") inner = homeworkScreen(r.id);
     else if (r.path === "examsitting") inner = examSittingScreen(r.id);
     else if (r.path === "choices") inner = choicesScreen();
     else if (r.path === "statement") inner = statementScreen(r.id);
@@ -4562,7 +4700,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-exp-del],[data-com-del],[data-sit-del],[data-alert-read],[data-remark-ok],[data-remark-no],[data-remark-parent],[data-remark-send],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-exp-del],[data-com-del],[data-sit-del],[data-alert-read],[data-remark-ok],[data-remark-no],[data-remark-parent],[data-remark-send],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit],[data-hw-del],[data-hw-open],[data-hw-mark]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -4623,6 +4761,26 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       return;
     }
     if (a === "apply-again") { ui.applyDone = 0; render(); return; }
+    if (el.hasAttribute("data-hw-open")) { var hwo = el.getAttribute("data-hw-open"); ui.hwOpen = (String(ui.hwOpen || "") === String(hwo)) ? null : hwo; render(); return; }
+    if (el.hasAttribute("data-hw-del")) {
+      var hwd = el.getAttribute("data-hw-del");
+      if (!window.confirm(L("Delete this homework and everything handed in for it?", "تحذف الواجب وكل اللي اتسلّم فيه؟"))) return;
+      apiPost({ action: "hwDelete", id: hwd }).then(function (res) {
+        if (res && res.ok) refreshSimple(["homework", "homeworkSubs"], function () { toast(L("Homework deleted.", "الواجب اتحذف.")); go("#/homework"); });
+      });
+      return;
+    }
+    if (el.hasAttribute("data-hw-mark")) {
+      var hms = el.getAttribute("data-hw-mark").split("|");
+      var mi = document.querySelector('[data-hw-mark-input="' + hms[0] + "|" + hms[1] + '"]');
+      var ci = document.querySelector('[data-hw-comment-input="' + hms[0] + "|" + hms[1] + '"]');
+      apiPost({ action: "hwMark", homeworkId: hms[0], studentId: hms[1], mark: mi ? mi.value : "", comment: ci ? ci.value : "" })
+        .then(function (res) {
+          if (res && res.ok) refreshSimple(["homeworkSubs"], function () { toast(L("Mark saved.", "الدرجة اتحفظت.")); });
+          else toast(L("Could not save.", "مش قادر يحفظ."));
+        });
+      return;
+    }
     if (a === "perm-reset") {
       if (!window.confirm(L("Reset permissions to the defaults?", "ترجّع الصلاحيات للافتراضي؟"))) return;
       apiPost({ action: "permReset" }).then(function (res) {
@@ -5010,6 +5168,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (rcf) { e.preventDefault(); saveReport(rcf); return; }
     var exf = e.target.closest('[data-form="exam"]');
     if (exf) { e.preventDefault(); saveExam(exf); return; }
+    var hwf = e.target.closest('[data-form="hw"]');
+    if (hwf) { e.preventDefault(); saveHomework(hwf); return; }
+    var hwsubf = e.target.closest('[data-form="hwsub"]');
+    if (hwsubf) { e.preventDefault(); saveHwSubmission(hwsubf); return; }
     var pubf = e.target.closest('[data-form="pubapply"]');
     if (pubf) { e.preventDefault(); savePublicApplication(pubf); return; }
     var pmf = e.target.closest('[data-form="perms"]');
