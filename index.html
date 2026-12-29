@@ -845,6 +845,10 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       descEn: "Students pick their subjects; each subject carries its board exam entry and statement.",
       descAr: "الطلاب يختاروا المواد، وكل مادة لها بيانات امتحان البورد والبيان." },
 
+    { id: "termreports", group: "assess", en: "Term reports", ar: "تقارير الترم", icon: "file", built: true,
+      descEn: "Report card per student: marks, attendance, effort, teacher comment and signatures.",
+      descAr: "تقرير لكل طالب: الدرجات والحضور والاجتهاد وتعليق المدرس والتوقيعات." },
+
     { id: "messenger", group: "other", en: "Messenger", ar: "الرسائل", icon: "message",
       descEn: "Message groups of staff, students and parents by email, SMS or wall.",
       descAr: "رسائل لمجموعات من الموظفين والطلبة وأولياء الأمور.", built: true },
@@ -996,7 +1000,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (r.path === "student") return t("students");
     if (r.path === "class") return t("classes");
     if (r.path === "soon") return moduleTitle(r.id);
-    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (["attendance", "markbook", "planner", "messenger", "timetableadmin", "reports", "departments", "resources", "activities", "needs", "library", "apply", "behaviour", "dataupdater", "rubrics", "tracking", "formal", "crowd", "finance", "receipt", "choices", "termreports"].indexOf(r.path) >= 0) return moduleTitle(r.path);
+    if (r.path === "report") return L("Report card", "تقرير الطالب");
     if (r.path === "statement") return L("Subject statement", "بيان المواد");
     var map = { home: "home", students: "students", classes: "classes", timetable: "timetable", staff: "staff", users: "users", settings: "settings" };
     return t(map[r.path] || "home");
@@ -2585,6 +2590,100 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
       });
   }
 
+
+  /* ---------- term reports ---------- */
+  var EFFORT_LEVELS = [["excellent", "Excellent", "ممتاز"], ["good", "Good", "جيد"], ["satisfactory", "Satisfactory", "مقبول"], ["concern", "Needs support", "محتاج دعم"]];
+  function reportFor(sid, term) {
+    var t = term || nm(D.school.term);
+    return (D.reportCards || []).filter(function (r) { return String(r.studentId) === String(sid) && String(r.term) === String(t); })[0] || null;
+  }
+  function gradeFor(pct) {
+    if (pct >= 90) return "A*";
+    if (pct >= 80) return "A";
+    if (pct >= 70) return "B";
+    if (pct >= 60) return "C";
+    if (pct >= 50) return "D";
+    if (pct >= 40) return "E";
+    return "U";
+  }
+  function studentSubjects(sid) {
+    var m = (D.marks || {})[sid] || {};
+    return Object.keys(m).sort().map(function (sub) { return { subject: sub, term1: m[sub].term1, term2: m[sub].term2, target: m[sub].target }; });
+  }
+  function termReportsScreen() {
+    var pupil = isPupilRole();
+    if (pupil) {
+      var me = studentById(session.personId);
+      if (!me) return '<div class="page"><p class="empty">' + L("No student linked to this account.", "مفيش طالب مربوط بالحساب ده.") + "</p></div>";
+      var rc = reportFor(me.id);
+      return '<div class="page"><section class="card"><h3 class="sub-label">' + L("My report", "تقريري") + "</h3>" +
+        '<p class="muted small">' + esc(nm(D.school.term)) + " · " + esc(D.school.year) + "</p>" +
+        (rc && rc.comment ? '<p class="body-text">' + esc(rc.comment) + "</p>" : '<p class="foot-note">' + L("The teacher has not written the comment yet.", "المدرس لسه مكاتبش التعليق.") + "</p>") +
+        '<div class="tools"><a class="btn primary sm" href="#/report/' + me.id + '">' + L("Open report card", "افتح التقرير") + "</a></div></section></div>";
+    }
+    var list = D.students.slice().sort(function (a, b) { return personName(a) < personName(b) ? -1 : 1; });
+    var rows = list.map(function (s) {
+      var rc = reportFor(s.id);
+      var fg = fgById(s.formGroup);
+      return '<div class="row plain"><span class="avatar sm">' + initials(s) + "</span>" +
+        '<span class="row-main"><strong>' + esc(personName(s)) + "</strong>" +
+        '<span class="muted small">' + esc(fg ? nm(fg) : "") + (rc && rc.comment ? " · " + L("comment written", "التعليق مكتوب") : " · " + L("no comment yet", "مفيش تعليق")) + "</span></span>" +
+        '<a class="btn ghost sm" href="#/report/' + s.id + '">' + L("Report", "التقرير") + "</a></div>";
+    }).join("");
+    return '<div class="page"><h3 class="sub-label">' + L("Term reports", "تقارير الترم") + "</h3>" +
+      '<p class="muted small">' + esc(nm(D.school.term)) + " · " + esc(D.school.year) + "</p>" +
+      '<div class="list">' + (rows || '<p class="foot-note">' + L("No students.", "مفيش طلبة.") + "</p>") + "</div></div>";
+  }
+  function reportCardScreen(sid) {
+    var st = studentById(sid);
+    if (!st) return '<div class="page"><p class="empty">' + L("Student not found.", "الطالب مش موجود.") + "</p></div>";
+    if (isPupilRole() && String(session.personId) !== String(sid)) return '<div class="page"><p class="empty">' + L("Not allowed.", "مش مسموح.") + "</p></div>";
+    var staff = session.role === "admin" || session.role === "teacher";
+    var rc = reportFor(sid) || { comment: "", effort: "", conduct: "" };
+    var fg = fgById(st.formGroup);
+    var stats = attendanceStats(sid);
+    var subs = studentSubjects(sid);
+    var rows = subs.map(function (r) {
+      var avg = Math.round(((Number(r.term1) || 0) + (Number(r.term2) || 0)) / 2);
+      return "<tr><td>" + esc(r.subject) + "</td><td>" + (Number(r.term1) || 0) + "</td><td>" + (Number(r.term2) || 0) + "</td><td>" + (Number(r.target) || 0) + "</td><td>" + gradeFor(avg) + "</td></tr>";
+    }).join("");
+    var edit = staff ? '<section class="card no-print"><h3 class="sub-label">' + L("Teacher comment", "تعليق المدرس") + "</h3>" +
+      '<form class="user-form" data-form="report" data-report-sid="' + st.id + '"><div class="uf-grid">' +
+      '<label>' + L("Comment", "التعليق") + '<input data-rc-f="comment" value="' + esc(rc.comment || "") + '"></label>' +
+      '<label>' + L("Effort", "الاجتهاد") + '<select class="select" data-rc-f="effort">' + EFFORT_LEVELS.map(function (e) {
+        return '<option value="' + e[0] + '"' + (rc.effort === e[0] ? " selected" : "") + ">" + L(e[1], e[2]) + "</option>";
+      }).join("") + "</select></label>" +
+      '<label>' + L("Conduct", "السلوك") + '<select class="select" data-rc-f="conduct">' + EFFORT_LEVELS.map(function (e) {
+        return '<option value="' + e[0] + '"' + (rc.conduct === e[0] ? " selected" : "") + ">" + L(e[1], e[2]) + "</option>";
+      }).join("") + "</select></label></div>" +
+      '<div class="tools"><button class="btn primary" type="submit">' + L("Save comment", "حفظ التعليق") + "</button></div></form></section>" : "";
+    return '<div class="page receipt-page"><div class="no-print tools">' +
+      '<button class="btn primary" data-print="1">' + L("Print report", "طباعة التقرير") + "</button>" +
+      '<a class="btn ghost" href="#/termreports">' + L("Back", "رجوع") + "</a></div>" +
+      '<section class="card receipt-card"><div class="rcpt-top"><div><h2>' + esc(L(D.school.nameEn, D.school.nameAr)) + "</h2>" +
+      '<p class="muted small">' + L("Term report", "تقرير الترم") + " · " + esc(nm(D.school.term)) + " · " + esc(D.school.year) + "</p></div><div class=\"logo\">IG</div></div>" +
+      '<div class="rcpt-row"><span>' + L("Student", "الطالب") + "</span><strong>" + esc(personName(st)) + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Form group", "الفصل") + "</span><strong>" + esc(fg ? nm(fg) : "-") + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Attendance", "الحضور") + "</span><strong>" + stats.rate + "%</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Effort", "الاجتهاد") + "</span><strong>" + esc(rc.effort ? L((EFFORT_LEVELS.filter(function (e) { return e[0] === rc.effort; })[0] || ["", rc.effort, rc.effort])[1], (EFFORT_LEVELS.filter(function (e) { return e[0] === rc.effort; })[0] || ["", "", rc.effort])[2]) : "-") + "</strong></div>" +
+      '<div class="rcpt-row"><span>' + L("Conduct", "السلوك") + "</span><strong>" + esc(rc.conduct ? L((EFFORT_LEVELS.filter(function (e) { return e[0] === rc.conduct; })[0] || ["", rc.conduct, rc.conduct])[1], (EFFORT_LEVELS.filter(function (e) { return e[0] === rc.conduct; })[0] || ["", "", rc.conduct])[2]) : "-") + "</strong></div>" +
+      '<table class="matrix" style="margin-top:12px"><thead><tr><th>' + L("Subject", "المادة") + "</th><th>" + L("Term 1", "الترم 1") + "</th><th>" + L("Term 2", "الترم 2") + "</th><th>" + L("Target", "المستهدف") + "</th><th>" + L("Grade", "التقدير") + "</th></tr></thead><tbody>" +
+      (rows || '<tr><td colspan="5">' + L("No marks yet.", "مفيش درجات لسه.") + "</td></tr>") + "</tbody></table>" +
+      '<h3 class="sub-label">' + L("Teacher comment", "تعليق المدرس") + "</h3>" +
+      '<p class="body-text">' + (rc.comment ? esc(rc.comment) : L("No comment yet.", "مفيش تعليق لسه.")) + "</p>" +
+      '<div class="rcpt-sign"><div>' + L("Form tutor", "رائد الفصل") + "</div><div>" + L("Principal", "المدير") + "</div><div>" + L("Parent", "ولي الأمر") + "</div></div>" +
+      "</section>" + edit + "</div>";
+  }
+  function saveReport(form) {
+    var sid = form.getAttribute("data-report-sid");
+    var g = function (k) { var el = form.querySelector("[data-rc-f=" + k + "]"); return el ? el.value : ""; };
+    apiPost({ action: "reportSave", studentId: sid, term: nm(D.school.term), comment: g("comment"), effort: g("effort"), conduct: g("conduct") })
+      .then(function (res) {
+        if (res && res.ok && res.result) refreshSimple(["reportCards"], function () { toast(L("Report saved.", "التقرير اتحفظ.")); });
+        else toast(L("Could not save.", "مش قادر يحفظ."));
+      });
+  }
+
   /* ---------- finance ---------- */
   var FEE_METHODS = [["cash", "Cash", "كاش"], ["card", "Card", "فيزا"], ["wallet", "Wallet", "محفظة"], ["transfer", "Transfer", "تحويل"]];
   function feeList() { return (D.fees || []).slice().sort(function (x, y) { return x.due < y.due ? -1 : 1; }); }
@@ -3505,6 +3604,7 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     out.feeInstallments = (snap.feeInstallments || []).map(function (x) { return { id: x.id, feeId: x.feeId, seq: Number(x.seq) || 1, label: x.label, due: d2(x.due), amount: Number(x.amount) || 0 }; });
     out.discounts = (snap.discounts || []).map(function (x) { return { id: x.id, name: x.name, type: String(x.type || "percent"), value: Number(x.value) || 0, audience: String(x.audience || "all"), audienceId: x.audienceId, feeId: x.feeId }; });
     out.permissions = snap.permissions || {};
+    out.reportCards = (snap.reportCards || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), term: String(x.term || ""), comment: String(x.comment || ""), effort: String(x.effort || ""), conduct: String(x.conduct || "") }; });
     out.subjectChoices = (snap.subjectChoices || []).map(function (x) { return { id: String(x.id || ""), studentId: String(x.studentId || ""), subjectId: String(x.subjectId || ""), status: String(x.status || "pending"), created: String(x.created || ""), by: x.by }; });
     out.examEntries = (snap.examEntries || []).map(function (x) { return { id: String(x.id || ""), subjectId: String(x.subjectId || ""), board: String(x.board || ""), session: String(x.session || ""), code: String(x.code || ""), option: String(x.option || ""), fee: Number(x.fee) || 0 }; });
     out.dataRequests = (snap.dataRequests || []).map(function (x) { return { id: x.id, personType: String(x.personType || "student"), personId: String(x.personId || ""), field: String(x.field || ""), value: String(x.value || ""), note: x.note, by: x.by, created: String(x.created || ""), status: String(x.status || "pending"), decidedBy: x.decidedBy, decidedAt: x.decidedAt }; });
@@ -3889,6 +3989,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     else if (r.path === "finance") inner = financeScreen(r.id);
     else if (r.path === "receipt") inner = receiptScreen(r.id);
     else if (r.path === "users") inner = session.role === "admin" ? usersScreen() : homeScreen();
+    else if (r.path === "termreports") inner = termReportsScreen();
+    else if (r.path === "report") inner = reportCardScreen(r.id);
     else if (r.path === "choices") inner = choicesScreen();
     else if (r.path === "statement") inner = statementScreen(r.id);
     else if (r.path === "dataupdater") inner = dataupdaterScreen();
@@ -4266,6 +4368,8 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
     if (uf) { e.preventDefault(); saveUser(uf); return; }
     var pf = e.target.closest('[data-form="userpw"]');
     if (pf) { e.preventDefault(); saveUserPw(pf); return; }
+    var rcf = e.target.closest('[data-form="report"]');
+    if (rcf) { e.preventDefault(); saveReport(rcf); return; }
     var exf = e.target.closest('[data-form="exam"]');
     if (exf) { e.preventDefault(); saveExam(exf); return; }
     var pubf = e.target.closest('[data-form="pubapply"]');
