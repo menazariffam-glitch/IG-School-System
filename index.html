@@ -411,6 +411,19 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 <body>
 <div id="app"></div>
 <script>
+(function(){
+  function fail(){
+    var a=document.getElementById("app");
+    if(!a||a.innerHTML.replace(/\s+/g,"")!=="") return;
+    a.innerHTML='<div style="max-width:520px;margin:48px auto;padding:0 16px;font:16px system-ui,-apple-system,sans-serif;text-align:center;color:#0f172a">'
+      +'<h2 style="margin:0 0 8px;font-size:20px">The app did not load</h2>'
+      +'<p style="color:#555;margin:0 0 18px;line-height:1.5">Check the connection and reload. If it keeps happening, clear this site\u2019s cache in your browser.</p>'
+      +'<a href="?v='+Date.now()+'" style="display:inline-block;background:#0f766e;color:#fff;padding:12px 22px;border-radius:12px;text-decoration:none;font-weight:600">Reload</a></div>';
+  }
+  window.addEventListener("load",function(){ setTimeout(fail,4000); });
+})();
+</script>
+<script>
 /* RCG - demo dataset (stage 1) */
 (function () {
   "use strict";
