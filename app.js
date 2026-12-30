@@ -4,7 +4,7 @@
 var D = window.SCHOOL_DATA;
 var app = document.getElementById("app");
 var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-var APP_VERSION = "v0.56";
+var APP_VERSION = "v0.58";
 var TOKEN = "";
 var SCHOOL_CODE = "";   // subscription code entered once per device
 var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -387,7 +387,7 @@ return Number(p[2]) + " " + months[Number(p[1]) - 1] + " " + p[0];
 function isPupilRole() { return session && (session.role === "student" || session.role === "parent"); }
 function permTable() { return D.permissions || {}; }
 var DEFAULT_PERMS = (function () {
-var pupil = ["timetable","planner","homework","attendance","markbook","termreports","examtimetable","remarks","choices","results","monthly","messenger","library","resources","activities","behaviour","meetings"];
+var pupil = ["timetable","planner","homework","attendance","markbook","termreports","examtimetable","remarks","choices","results","monthly","messenger","library","resources","activities","behaviour","meetings","classes"];
 var guardian = pupil.concat(["alerts","bus","finance","studentdocs"]);
 var adminOnly = ["users","schooladmin","system","audit","backup"];
 var mods = ["home","students","classes","timetable","staff","formgroups","attendance","markbook","planner","messenger","timetableadmin","reports","departments","resources","activities","needs","library","apply","behaviour","dataupdater","rubrics","tracking","formal","crowd","choices","termreports","finance","remarks","examtimetable","alerts","bus","audit","users","schooladmin","system","homework","cover","studentdocs","backup","lessonatt","scan","results","monthly","meetings","exits"];
@@ -488,11 +488,10 @@ return null;
 }
 function linkedKidIds() {
 if (!session) return [];
+if (session.demo) return kidList();
+if (!LIVE) return [];
 var me = accountRow();
-var ids = me ? String(me.personId || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [];
-if (ids.length) return ids;
-if (LIVE) return [];
-return [];
+return me ? String(me.personId || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [];
 }
 function kidOptions() {
 if (!session || session.role !== "parent") return [];
@@ -563,6 +562,7 @@ return '<div class="login">' +
 '<div class="gsi-host" id="gsiHost"></div>' +
 '<p class="form-err" id="gsiErr"></p>' +
 '<a class="btn ghost full apply-link" href="apply.html">' + L("Apply for a place · تقديم طلب التحاق", "تقديم طلب التحاق · Apply for a place") + "</a>" +
+'<p class="copy-line" style="margin-top:10px">' + COPY_LINE + "</p>" +
 '<p class="foot-note" style="text-align:center;margin-top:6px">' +
 L("Signed in to another school? ", "مسجل على مدرسة تانية؟ ") +
 '<button class="link-btn" data-action="change-code">' + L("Enter the school code again", "اكتب كود المدرسة تاني") + "</button></p>" +
@@ -835,7 +835,8 @@ var list = D.classes;
 if (session.role === "teacher") list = list.filter(function (c) { return c.teacher === session.personId; });
 if (session.role === "student" || session.role === "parent") {
 var st = studentById(session.personId);
-list = list.filter(function (c) { return c.formGroup === st.formGroup; });
+var myFg = st ? st.formGroup : null;
+list = myFg ? list.filter(function (c) { return c.formGroup === myFg; }) : [];
 }
 var byFg = {};
 list.forEach(function (c) { (byFg[c.formGroup] = byFg[c.formGroup] || []).push(c); });
@@ -4942,6 +4943,13 @@ app.innerHTML = '<div class="public-page"><section class="card"><h2>' + L("Somet
 document.body.classList.remove("drawer-open");
 }
 }
+function notAllowedScreen() {
+return '<div class="page"><section class="card">' +
+"<h2>" + L("Not available for your account", "مش متاح لحسابك") + "</h2>" +
+'<p class="body-text">' + L("This screen is not open to your role. Use the menu for the screens you can see.", "الشاشة دي مش متاحة لدورك. استخدم القايمة للشاشات المتاحة لك.") + "</p>" +
+'<div class="tools"><a class="btn primary" href="#/home">' + L("Back to Home", "رجوع للرئيسية") + "</a></div>" +
+"</section></div>";
+}
 function loadingScreen() {
 var msg = LOADERR
 ? L("Can't reach the school server.", "مش قادر يوصل لسيرفر المدرسة.")
@@ -5012,7 +5020,7 @@ return;
 }
 var inner;
 if (r.path === "home") inner = homeScreen();
-else if (r.path === "students") inner = studentsScreen();
+else if (r.path === "students") inner = isPupilRole() ? studentScreen(session.personId) : studentsScreen();
 else if (r.path === "student") {
 if (session.role === "parent" && r.id && isMyChild(r.id)) {
 ui.activeKid = String(r.id); session.personId = String(r.id);
@@ -5073,7 +5081,7 @@ else if (r.path === "soon") inner = soonScreen(r.id);
 else inner = homeScreen();
 var ownStudentPage = r.path === "student" && isPupilRole() && String(r.id || session.personId) === String(session.personId);
 var gateMod = r.path === "student" ? "students" : r.path === "class" ? "classes" : r.path === "receipt" ? "finance" : r.path === "settings" ? "system" : r.path === "soon" ? r.id : r.path;
-if (session && gateMod && !ownStudentPage && !permAllowed(session.role, gateMod)) inner = homeScreen();
+if (session && gateMod && !ownStudentPage && !permAllowed(session.role, gateMod)) inner = notAllowedScreen();
 app.innerHTML = shell(inner);
 if (r.path !== "login") writeStore("igs.lastroute", "#/" + r.path + (r.id ? "/" + r.id : ""));
 }
