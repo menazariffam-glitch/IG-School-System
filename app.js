@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.47";
+  var APP_VERSION = "v0.48";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -506,11 +506,14 @@
       '<button class="lang-btn" data-action="lang">' + (lang === "ar" ? "EN" : "ع") + "</button>" +
       "</header>" +
       (session && session.role === "parent" && kidOptions().length > 1
-        ? '<div class="kid-bar"><label for="kidSwitch">' + L("Child", "الابن") + '</label><select id="kidSwitch" class="select kid-select" data-kid-switch>' +
-          kidOptions().map(function (k) {
-            var st = studentById(k);
-            return '<option value="' + esc(k) + '"' + (String(k) === String(session.personId) ? " selected" : "") + ">" + esc(st ? personName(st) : k) + "</option>";
-          }).join("") + "</select></div>"
+        ? (route().path === "home"
+          ? '<div class="kid-bar"><label for="kidSwitch">' + L("Child", "الابن") + '</label><select id="kidSwitch" class="select kid-select" data-kid-switch>' +
+            kidOptions().map(function (k) {
+              var st0 = studentById(k);
+              return '<option value="' + esc(k) + '"' + (String(k) === String(session.personId) ? " selected" : "") + ">" + esc(st0 ? personName(st0) : k) + "</option>";
+            }).join("") + "</select></div>"
+          : '<div class="kid-line"><span class="kid-line-label">' + L("Child", "الابن") + "</span><strong>" +
+            esc((function () { var st1 = studentById(session.personId); return st1 ? personName(st1) : String(session.personId || ""); })()) + "</strong></div>")
         : "") +
       '<main class="view">' + inner + "</main>" +
       '<nav class="tabbar">' +
