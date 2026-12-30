@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.26";
+  var APP_VERSION = "v0.27";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -323,8 +323,28 @@
     }
     return null;
   }
+  function kidList() {
+    if (!session) return [];
+    if (session.kids && session.kids.length) return session.kids;
+    var raw = String(session.personId || "");
+    return raw.split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  function isMyChild(sid) {
+    if (!isPupilRole()) return false;
+    return kidList().indexOf(String(sid)) >= 0 || String(session.personId) === String(sid);
+  }
+  function normSession() {
+    if (!session) return;
+    var ids = String(session.personId || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+    session.kids = ids;
+    if (session.role === "parent" && ids.length > 1) {
+      var want = ui.activeKid && ids.indexOf(ui.activeKid) >= 0 ? ui.activeKid : ids[0];
+      session.personId = want;
+    }
+  }
   function signIn(acc) {
     session = acc;
+    normSession();
     try { writeStore("igs.session", JSON.stringify(acc)); } catch (e) {}
     var last = readStore("igs.lastroute");
     go(last && last !== "#/login" ? last : "#/home");
@@ -469,6 +489,13 @@
       '<span class="muted small">' + t("appName") + " · " + L(D.school.shortEn, D.school.shortAr) + "</span></div>" +
       '<button class="lang-btn" data-action="lang">' + (lang === "ar" ? "EN" : "ع") + "</button>" +
       "</header>" +
+      (session && session.role === "parent" && kidList().length > 1
+        ? '<div class="kid-bar"><label>' + L("Child", "الابن") + '<select class="select" data-kid-switch>' +
+          kidList().map(function (k) {
+            var st = studentById(k);
+            return '<option value="' + esc(k) + '"' + (String(k) === String(session.personId) ? " selected" : "") + ">" + esc(st ? personName(st) : k) + "</option>";
+          }).join("") + "</select></label></div>"
+        : "") +
       '<main class="view">' + inner + "</main>" +
       '<nav class="tabbar">' +
       tabItem("home", "home", "#/home") +
@@ -1963,7 +1990,7 @@
   function statementScreen(sid) {
     var st = studentById(sid);
     if (!st) return '<div class="page"><p class="empty">' + L("Student not found.", "الطالب مش موجود.") + "</p></div>";
-    if (isPupilRole() && String(session.personId) !== String(sid)) return '<div class="page"><p class="empty">' + L("Not allowed.", "مش مسموح.") + "</p></div>";
+    if (isPupilRole() && !isMyChild(sid)) return '<div class="page"><p class="empty">' + L("Not allowed.", "مش مسموح.") + "</p></div>";
     var fg = fgById(st.formGroup);
     var mine = myChoices(sid);
     var entries = mine.map(function (c) { return examFor(c.subjectId) || {}; });
@@ -2071,7 +2098,7 @@
   function reportCardScreen(sid) {
     var st = studentById(sid);
     if (!st) return '<div class="page"><p class="empty">' + L("Student not found.", "الطالب مش موجود.") + "</p></div>";
-    if (isPupilRole() && String(session.personId) !== String(sid)) return '<div class="page"><p class="empty">' + L("Not allowed.", "مش مسموح.") + "</p></div>";
+    if (isPupilRole() && !isMyChild(sid)) return '<div class="page"><p class="empty">' + L("Not allowed.", "مش مسموح.") + "</p></div>";
     var staff = session.role === "admin" || session.role === "teacher";
     var rc = reportFor(sid) || { comment: "", effort: "", conduct: "" };
     var fg = fgById(st.formGroup);
@@ -2363,7 +2390,7 @@
   function accountScreen(sid) {
     var st = studentById(sid);
     if (!st) return '<div class="page"><p class="empty">' + L("Student not found.", "الطالب مش موجود.") + "</p></div>";
-    if (isPupilRole() && String(session.personId) !== String(sid)) return '<div class="page"><p class="empty">' + L("Not allowed.", "مش مسموح.") + "</p></div>";
+    if (isPupilRole() && !isMyChild(sid)) return '<div class="page"><p class="empty">' + L("Not allowed.", "مش مسموح.") + "</p></div>";
     var fg = fgById(st.formGroup);
     var bal = studentBalance(sid);
     var fees = studentFees(sid);
@@ -3926,9 +3953,14 @@
       '<label>' + L("Role", "الدور") + '<select class="select" data-userfield="role">' + roles.map(function (r) {
         return '<option value="' + r + '"' + (u.role === r ? " selected" : "") + ">" + t(r) + "</option>";
       }).join("") + "</select></label>" +
-      '<label>' + L("Linked to", "مربوط بـ") + '<select class="select" data-userfield="personId"><option value="">-</option>' + people.map(function (x) {
-        return '<option value="' + x.id + '"' + (u.personId === x.id ? " selected" : "") + ">" + esc(x.label) + "</option>";
-      }).join("") + "</select></label>" +
+      '<label>' + L("Linked to", "مربوط بـ") + (u.role === "parent"
+        ? '<select class="select" multiple size="6" data-userfield="personId">' + people.map(function (x) {
+            var chosen = String(u.personId || "").split(",").map(function (v) { return v.trim(); });
+            return '<option value="' + x.id + '"' + (chosen.indexOf(x.id) >= 0 ? " selected" : "") + ">" + esc(x.label) + "</option>";
+          }).join("") + '</select><span class="muted small">' + L("Pick one or more children", "اختار طالب أو أكتر") + "</span>"
+        : '<select class="select" data-userfield="personId"><option value="">-</option>' + people.map(function (x) {
+            return '<option value="' + x.id + '"' + (u.personId === x.id ? " selected" : "") + ">" + esc(x.label) + "</option>";
+          }).join("") + "</select>") + "</label>" +
       '<label>' + (u.id ? L("New password (leave empty to keep)", "باسورد جديد (سيبه فاضي لو مش عايز تغييره)") : L("Temporary password", "باسورد مؤقت")) +
       '<input data-userfield="password" type="text" autocomplete="new-password" spellcheck="false" placeholder="' + esc(L("at least 6 characters", "6 حروف على الأقل")) + '"></label>' +
       "</div>";
@@ -3992,7 +4024,9 @@
   }
   function saveUser(form) {
     var f = {};
-    Array.prototype.forEach.call(form.querySelectorAll("[data-userfield]"), function (el) { f[el.getAttribute("data-userfield")] = el.value; });
+    Array.prototype.forEach.call(form.querySelectorAll("[data-userfield]"), function (el) {
+      f[el.getAttribute("data-userfield")] = el.multiple ? Array.prototype.map.call(el.selectedOptions || [], function (o) { return o.value; }).join(",") : el.value;
+    });
     var u = ui.userEdit || {};
     var err = document.getElementById("userErr");
     function fail(m) { if (err) err.textContent = m; }
@@ -5508,6 +5542,17 @@
     if (e.target.matches("[data-scan-mode]")) { ui.scanMode = e.target.value; render(); }
     if (e.target.matches("[data-res-student]")) { ui.resStudent = e.target.value; render(); }
     if (e.target.matches("[data-exit-date]")) { ui.exitDate = e.target.value; ui.exitShow = ""; render(); }
+    if (e.target.matches('[data-userfield="role"]')) {
+      if (ui.userEdit) { ui.userEdit.role = e.target.value; ui.userEdit.personId = ""; render(); }
+      return;
+    }
+    if (e.target.matches("[data-kid-switch]")) {
+      ui.activeKid = e.target.value;
+      session.personId = e.target.value;
+      try { writeStore("igs.session", JSON.stringify(session)); } catch (e0) {}
+      render();
+      return;
+    }
     if (e.target.matches("[data-mon-student]")) { ui.monStudent = e.target.value; render(); }
     if (e.target.matches("[data-mon-month]")) { ui.monMonth = e.target.value; render(); }
     if (e.target.matches("[data-scan-date]")) { ui.scanDate = e.target.value; render(); }
@@ -6067,6 +6112,7 @@
     }
     if (!session) {
       try { var st = readStore("igs.session"); if (st) session = JSON.parse(st); } catch (e) {}
+      normSession();
     }
     if (session && API_URL && !TOKEN) session = null;
     if (qapply === "1" && !session) {
