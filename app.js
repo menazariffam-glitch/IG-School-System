@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.30";
+  var APP_VERSION = "v0.32";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -346,8 +346,7 @@
     session = acc;
     normSession();
     try { writeStore("igs.session", JSON.stringify(acc)); } catch (e) {}
-    var last = readStore("igs.lastroute");
-    go(last && last !== "#/login" ? last : "#/home");
+    go("#/home");
   }
   function signOut() {
     if (API_URL && TOKEN) apiPost({ action: "logout" });
@@ -4244,7 +4243,31 @@
       '<div class="tools"><button class="btn primary" type="submit">' + L("Save permissions", "حفظ الصلاحيات") + "</button>" +
       '<button class="btn ghost" type="button" data-action="perm-reset">' + L("Reset to defaults", "الرجوع للافتراضي") + "</button></div>" +
       '<p class="form-err" id="pmErr"></p></form></section>' +
+      '<section class="card"><h3 class="sub-label">' + L("Sample data", "البيانات التجريبية") + "</h3>" +
+      '<p class="muted small">' + L("Deletes every record whose name contains \"safe to delete\": sample pupils, the guardians linked to them and every row that belongs to them. Real pupils are never touched.", "بيحذف كل سجل اسمه فيه \"safe to delete\": الطلبة التجريبيين وأولياء أمورهم وكل سطر بيتعلق بيهم. الطلبة الحقيقيين مش هيتأثروا.") + "</p>" +
+      '<div class="tools"><button class="btn ghost" type="button" data-action="purge-samples">' + L("Delete sample records", "احذف البيانات التجريبية") + "</button></div>" +
+      '<p class="form-err" id="purgeErr"></p><p class="muted small" id="purgeOut"></p></section>' +
       "</div>";
+  }
+  function purgeSamples() {
+    var err = document.getElementById("purgeErr"), out = document.getElementById("purgeOut");
+    if (err) err.textContent = "";
+    apiPost({ action: "samplePurge", dryRun: 1 }).then(function (res) {
+      if (!res || !res.ok || !res.result) { if (err) err.textContent = L("Could not check the sample rows.", "مش قادر يفحص السجلات التجريبية."); return; }
+      var r = res.result, sheets = r.sheets || [];
+      if (!r.totalRows) { if (out) out.textContent = L("No sample records found.", "مفيش سجلات تجريبية."); return; }
+      var lines = sheets.map(function (x) { return x.sheet + ": " + x.rows; }).join(", ");
+      var msg = L("This deletes " + r.totalRows + " records in " + sheets.length + " sheets: " + r.pupils + " sample pupils with their guardians and every row that belongs to them. Nothing else is touched.\n\n" + lines + "\n\nContinue?",
+        "هيحذف " + r.totalRows + " سجل في " + sheets.length + " شيت: " + r.pupils + " طالب تجريبي ومعاهم أولياء أمورهم وكل سطر بيتعلق بيهم. مفيش حاجة تانية هتتأثر.\n\n" + lines + "\n\nنكمل؟");
+      if (!window.confirm(msg)) return;
+      apiPost({ action: "samplePurge", dryRun: 0 }).then(function (res2) {
+        if (!res2 || !res2.ok || !res2.result) { if (err) err.textContent = L("Could not delete.", "مش قادر يحذف."); return; }
+        var d = res2.result;
+        if (out) out.textContent = L("Deleted " + d.totalRows + " records (" + d.pupils + " sample pupils).", "اتحذف " + d.totalRows + " سجل (" + d.pupils + " طالب تجريبي).");
+        toast(L("Sample records deleted.", "البيانات التجريبية اتحذفت."));
+        refreshSimple(["students", "users", "staff"], function () {});
+      }).catch(function () { if (err) err.textContent = L("Could not delete.", "مش قادر يحذف."); });
+    }).catch(function () { if (err) err.textContent = L("Could not check the sample rows.", "مش قادر يفحص السجلات التجريبية."); });
   }
   function savePerms(form) {
     var rows = MODULES.map(function (m) {
@@ -5075,6 +5098,7 @@
         });
       return;
     }
+    if (a === "purge-samples") { purgeSamples(); return; }
     if (a === "perm-reset") {
       if (!window.confirm(L("Reset permissions to the defaults?", "ترجّع الصلاحيات للافتراضي؟"))) return;
       apiPost({ action: "permReset" }).then(function (res) {
