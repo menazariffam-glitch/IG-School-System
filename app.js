@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.44";
+  var APP_VERSION = "v0.45";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -4418,8 +4418,8 @@
   }
   function apiPost(payload) {
     if (!API_URL) return Promise.resolve(null);
-    if (!TOKEN) {
-      if (session && session.demo) { try { toast(L("Demo mode - this change is not saved.", "وضع تجريبي - التغيير مش هيتحفظ.")); } catch (e) {} }
+    if (!TOKEN && session && session.demo) {
+      try { toast(L("Demo mode - this change is not saved.", "وضع تجريبي - التغيير مش هيتحفظ.")); } catch (e) {}
       return Promise.resolve({ ok: 0, error: "demo" });
     }
     payload.token = TOKEN;
