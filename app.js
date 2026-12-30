@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.49";
+  var APP_VERSION = "v0.50";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -906,7 +906,7 @@
         D.periods.map(function (p, pi) {
           var cell = grid[di][pi], sub = subjectById(cell.subject);
           return '<div class="tt-row"><span class="tt-period">' + p.n + "</span>" +
-            '<span class="tt-sub">' + nm(sub) + '<em class="muted small">' + staffById(cell.teacher).first[lang] + " " + staffById(cell.teacher).last[lang] + " · " + cell.room + "</em></span>" +
+            '<span class="tt-sub">' + nm(sub) + '<em class="muted small">' + (function () { var tt = staffById(cell.teacher); return (tt ? personName(tt) : "") + (tt ? " · " : ""); })() + cell.room + "</em></span>" +
             '<span class="tt-time muted small">' + p.start + "–" + p.end + "</span></div>";
         }).join("") + "</section>";
     }).join("");
