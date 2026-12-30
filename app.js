@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.54";
+  var APP_VERSION = "v0.55";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -340,7 +340,11 @@
     if (!session) return;
     var ids = String(session.personId || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
     var stored = (session.kids || []).map(String);
-    for (var si = 0; si < stored.length; si++) { if (stored[si] && ids.indexOf(stored[si]) < 0) ids.push(stored[si]); }
+    if (session.role === "parent") {
+      stored = stored.filter(function (id) { return ids.indexOf(id) >= 0; });
+    } else {
+      for (var si = 0; si < stored.length; si++) { if (stored[si] && ids.indexOf(stored[si]) < 0) ids.push(stored[si]); }
+    }
     session.kids = ids;
     if (session.role === "parent" && ids.length > 1) {
       var want = ui.activeKid && ids.indexOf(ui.activeKid) >= 0 ? ui.activeKid : ids[0];
@@ -489,14 +493,24 @@
       '<button class="btn ghost full" data-action="signout">' + icon("logout") + t("signOut") + "</button>" +
       "</div>";
   }
+  function accountRow() {
+    if (!session) return null;
+    var rows = (D && D.accounts) || [];
+    for (var i = 0; i < rows.length; i++) { if (String(rows[i].username) === String(session.username)) return rows[i]; }
+    return null;
+  }
+  function linkedKidIds() {
+    if (!session) return [];
+    var me = accountRow();
+    var ids = me ? String(me.personId || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [];
+    if (ids.length) return ids;
+    if (LIVE) return [];
+    return [];
+  }
   function kidOptions() {
     if (!session || session.role !== "parent") return [];
     var out = [];
-    function add(id) { id = String(id || "").trim(); if (id && out.indexOf(id) < 0) out.push(id); }
-    kidList().forEach(add);
-    var me = (D.accounts || []).filter(function (a) { return String(a.username) === String(session.username); })[0];
-    if (me) String(me.personId || "").split(",").forEach(add);
-    if (LIVE && (D.students || []).length > 1) (D.students || []).forEach(function (st) { add(st.id); });
+    linkedKidIds().forEach(function (id) { id = String(id || "").trim(); if (id && out.indexOf(id) < 0) out.push(id); });
     return out;
   }
   function userStrip() {
