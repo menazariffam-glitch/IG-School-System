@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.36";
+  var APP_VERSION = "v0.37";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -336,6 +336,8 @@
   function normSession() {
     if (!session) return;
     var ids = String(session.personId || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+    var stored = (session.kids || []).map(String);
+    for (var si = 0; si < stored.length; si++) { if (stored[si] && ids.indexOf(stored[si]) < 0) ids.push(stored[si]); }
     session.kids = ids;
     if (session.role === "parent" && ids.length > 1) {
       var want = ui.activeKid && ids.indexOf(ui.activeKid) >= 0 ? ui.activeKid : ids[0];
@@ -4619,6 +4621,15 @@
       apiGet().then(function (snap) {
         window.__SNAP = snap;
         D = window.SCHOOL_DATA = hydrate(snap);
+        if (session && session.role === "parent") {
+          var me = (D.accounts || []).filter(function (a) { return String(a.username) === String(session.username); })[0];
+          var live = me ? String(me.personId || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [];
+          if (live.length && live.join(",") !== (session.kids || []).join(",")) {
+            session.kids = live;
+            if (live.indexOf(String(session.personId)) < 0) session.personId = live[0];
+            try { writeStore("igs.session", JSON.stringify(session)); } catch (e1) {}
+          }
+        }
         DB = { v: 1, attendance: {}, timetable: {}, marks: {},
                plans: (D.plans || []).slice(),
                messages: (D.messages || []).slice() };
