@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.25";
+  var APP_VERSION = "v0.26";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -369,11 +369,23 @@
   }
   function isPupilRole() { return session && (session.role === "student" || session.role === "parent"); }
   function permTable() { return D.permissions || {}; }
+  var DEFAULT_PERMS = (function () {
+    var pupil = ["timetable","planner","homework","attendance","markbook","termreports","examtimetable","remarks","choices","results","monthly","messenger","library","resources","activities","behaviour","meetings"];
+    var guardian = pupil.concat(["alerts","bus","finance","studentdocs"]);
+    var adminOnly = ["users","schooladmin","system","audit","backup"];
+    var mods = ["home","students","classes","timetable","staff","formgroups","attendance","markbook","planner","messenger","timetableadmin","reports","departments","resources","activities","needs","library","apply","behaviour","dataupdater","rubrics","tracking","formal","crowd","choices","termreports","finance","remarks","examtimetable","alerts","bus","audit","users","schooladmin","system","homework","cover","studentdocs","backup","lessonatt","scan","results","monthly","meetings","exits"];
+    var out = {};
+    mods.forEach(function (m) {
+      var ao = adminOnly.indexOf(m) >= 0;
+      out[m] = { admin: true, teacher: !ao, student: pupil.indexOf(m) >= 0, parent: guardian.indexOf(m) >= 0 };
+    });
+    return out;
+  })();
   function permAllowed(role, modId) {
     if (!role) return false;
     if (role === "admin") return true;
     if (modId === "users" || modId === "schooladmin" || modId === "system") return false;
-    var p = permTable()[modId];
+    var p = permTable()[modId] || DEFAULT_PERMS[modId];
     if (!p) return role !== "student" && role !== "parent";
     return !!p[role];
   }
