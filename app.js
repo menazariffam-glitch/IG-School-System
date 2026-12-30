@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.34";
+  var APP_VERSION = "v0.35";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -4005,7 +4005,13 @@
     var head = '<div class="tools"><button class="btn primary" data-action="user-new">' + icon("plus") + " " + L("New account", "حساب جديد") + "</button></div>";
     if (ui.userEdit) {
       var u = ui.userEdit;
-      if (ui.userKidsFor !== (u.id || "new")) { ui.userKids = kidIdsOf(u); ui.kidQuery = ""; ui.userKidsFor = u.id || "new"; }
+      var acctNow = u.id ? (D.accounts || []).filter(function (a) { return a.id === u.id; })[0] : null;
+      var pidNow = acctNow ? String(acctNow.personId || "") : String(u.personId || "");
+      if (ui.userKidsFor !== (u.id || "new")) {
+        ui.userKids = kidIdsOf({ personId: pidNow }); ui.kidQuery = ""; ui.userKidsDirty = false; ui.userKidsFor = u.id || "new";
+      } else if (!ui.userKidsDirty && (ui.userKids || []).join(",") !== pidNow) {
+        ui.userKids = kidIdsOf({ personId: pidNow });
+      }
       return '<div class="page"><a class="back" href="#/users">' + icon("chevron", "back-ic") + L("Users & accounts", "المستخدمين والحسابات") + "</a>" +
         '<section class="card"><h3 class="sub-label">' + (u.id ? L("Edit account", "تعديل حساب") : L("New account", "حساب جديد")) + "</h3>" +
         '<form class="user-form" data-form="user">' + userFields(u) +
@@ -4086,7 +4092,7 @@
       if (res && res.ok) {
         var msg = f.password ? L("Saved. Temporary password: ", "اتحفظ. الباسورد المؤقت: ") + f.password : L("Saved.", "اتحفظ.");
         ui.userEdit = null;
-        ui.userKids = undefined; ui.userKidsFor = null; ui.kidQuery = "";
+        ui.userKids = undefined; ui.userKidsFor = null; ui.userKidsDirty = false; ui.kidQuery = "";
         refreshAccounts(function () { toast(msg); });
       } else {
         var er = (res && res.error) || "";
@@ -5144,6 +5150,7 @@
       var ka = el.getAttribute("data-kid-add");
       ui.userKids = (ui.userKids || []);
       if (ui.userKids.indexOf(ka) < 0) ui.userKids.push(ka);
+      ui.userKidsDirty = true;
       ui.kidQuery = "";
       var ks = document.querySelector("[data-kid-search]");
       if (ks) ks.value = "";
@@ -5153,6 +5160,7 @@
     if (el.hasAttribute("data-kid-remove")) {
       var kr = el.getAttribute("data-kid-remove");
       ui.userKids = (ui.userKids || []).filter(function (x) { return x !== kr; });
+      ui.userKidsDirty = true;
       paintKids();
       return;
     }
