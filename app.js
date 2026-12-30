@@ -4,13 +4,14 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.50";
+  var APP_VERSION = "v0.51";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
   var LOCK = null;        // {reason, school}
   var OWNER = null;       // owner session {token, schools[]}          // set to the Apps Script /exec URL when live
   var LIVE = false;
+  var LOADERR = false;
   var GOOGLE_CLIENT_ID = "282438866445-r5ib3171rh8d2jnsh9p1vp3vt0i6vkn4.apps.googleusercontent.com";
 
   /* ---------- language ---------- */
@@ -670,11 +671,13 @@
     var ownCard = "";
     if (isOwn) {
       var st = studentById(session.personId);
-      ownCard = '<a class="own-card" href="#/student/' + st.id + '">' +
-        '<span class="avatar lg">' + initials(st) + "</span>" +
-        "<div><strong>" + personName(st) + "</strong>" +
-        '<span class="muted small">' + L(nm(fgById(st.formGroup)), "") + " · " + t("studentId") + " " + st.id + "</span></div>" +
-        icon("chevron") + "</a>";
+      if (st) {
+        ownCard = '<a class="own-card" href="#/student/' + st.id + '">' +
+          '<span class="avatar lg">' + initials(st) + "</span>" +
+          "<div><strong>" + personName(st) + "</strong>" +
+          '<span class="muted small">' + L(nm(fgById(st.formGroup)), "") + " · " + t("studentId") + " " + st.id + "</span></div>" +
+          icon("chevron") + "</a>";
+      }
     }
 
     return '<div class="page">' +
@@ -893,7 +896,7 @@
     if (role === "teacher") {
       return teacherTimetable();
     }
-    if (role === "student" || role === "parent") fgId = studentById(session.personId).formGroup;
+    if (role === "student" || role === "parent") fgId = (studentById(session.personId) || {}).formGroup;
     fgId = fgId || D.formGroups[0].id;
     var grid = D.timetable[fgId];
     var picker = role === "admin"
@@ -4108,13 +4111,25 @@
         payload.salt = salt; payload.iters = 100000; payload.verifier = ver; return payload;
       });
     })() : Promise.resolve(payload);
+    var saveBtn = form.querySelector('button[type="submit"]');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = L("Saving...", "بيتحفظ..."); }
     if (err) err.textContent = L("Saving...", "بيتحفظ...");
     work.then(function (pl) { return apiPost(pl); }).then(function (res) {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = L("Save", "حفظ"); }
       if (res && res.ok) {
         var msg = f.password ? L("Saved. Temporary password: ", "اتحفظ. الباسورد المؤقت: ") + f.password : L("Saved.", "اتحفظ.");
+        var savedId = String(res.id || u.id || "");
+        var row = { id: savedId, username: payload.username, role: payload.role, personId: payload.personId,
+          name: { en: payload.nameEn, ar: payload.nameAr }, email: payload.email,
+          status: (u && u.status) || "active", lastLogin: (u && u.lastLogin) || "" };
+        var idx = -1;
+        (D.accounts || []).forEach(function (a, i) { if (String(a.id) === savedId) idx = i; });
+        if (idx >= 0) D.accounts[idx] = row; else D.accounts.push(row);
         ui.userEdit = null;
         ui.userKids = undefined; ui.userKidsFor = null; ui.userKidsDirty = false; ui.kidQuery = "";
-        refreshAccounts(function () { toast(msg); });
+        if (err) err.textContent = "";
+        render();
+        toast(msg);
       } else {
         var er = (res && res.error) || "";
         fail(er === "username taken" ? L("That username is already used.", "اسم المستخدم ده مستعمل.")
@@ -4122,7 +4137,10 @@
           : er === "forbidden" ? L("Only an admin can do this.", "الإدارة بس اللي تعمل ده.")
           : L("Could not save. Check the fields.", "مش قادر يحفظ. راجع البيانات."));
       }
-    }).catch(function () { fail(L("Could not save.", "مش قادر يحفظ.")); });
+    }).catch(function () {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = L("Save", "حفظ"); }
+      fail(L("Could not save.", "مش قادر يحفظ."));
+    });
   }
   function saveUserPw(form) {
     var v = (form.querySelector("[data-userfield=password]") || {}).value || "";
@@ -4132,7 +4150,7 @@
     pbkdf2Hex(v, salt, 100000).then(function (ver) {
       return apiPost({ action: "userPassword", id: ui.userPw.id, salt: salt, iters: 100000, verifier: ver });
     }).then(function (res) {
-      if (res && res.ok) { ui.userPw = null; refreshAccounts(function () { toast(L("Password set: ", "الباسورد اتظبط: ") + v); }); }
+      if (res && res.ok) { ui.userPw = null; render(); toast(L("Password set: ", "الباسورد اتظبط: ") + v); }
       else if (err) err.textContent = L("Could not set the password.", "مش قادر يظبط الباسورد.");
     }).catch(function () { if (err) err.textContent = L("Could not set the password.", "مش قادر يظبط الباسورد."); });
   }
@@ -4991,6 +5009,26 @@
       document.body.classList.remove("drawer-open");
     }
   }
+  function loadingScreen() {
+    var msg = LOADERR
+      ? L("Can't reach the school server.", "مش قادر يوصل لسيرفر المدرسة.")
+      : L("Loading school data...", "بيحمّل بيانات المدرسة...");
+    return '<div class="login"><div class="login-card">' +
+      '<div class="crest">IG</div>' +
+      '<p class="muted">' + msg + "</p>" +
+      (LOADERR
+        ? '<div class="tools"><button class="btn primary full" type="button" data-action="retry-live">' + L("Try again", "جرّب تاني") + "</button></div>"
+        : "") +
+      '<div class="login-foot"><button class="link-btn" type="button" data-action="signout">' + t("signOut") + "</button></div>" +
+      "</div></div>";
+  }
+  function unlinkedScreen() {
+    return '<div class="page"><section class="card">' +
+      "<h2>" + L("This account is not linked to a student record", "الحساب ده مش مربوط بسجل طالب") + "</h2>" +
+      '<p class="body-text">' + L("Ask the school office to link this account to a student, then sign in again.", "اطلب من مكتب المدرسة يربط الحساب ده بطالب، وبعدها ادخل تاني.") + "</p>" +
+      '<div class="tools"><button class="btn primary" type="button" data-action="signout">' + t("signOut") + "</button></div>" +
+      "</section></div>";
+  }
   function renderInner() {
     var r = route();
     ui.renderPath = r.path;
@@ -5022,6 +5060,16 @@
       app.innerHTML = loginScreen();
       document.body.classList.remove("drawer-open");
       mountGoogle();
+      return;
+    }
+    if (API_URL && TOKEN && session && !session.demo && !LIVE) {
+      app.innerHTML = loadingScreen();
+      document.body.classList.remove("drawer-open");
+      return;
+    }
+    if (isPupilRole() && LIVE && !studentById(session.personId)) {
+      app.innerHTML = unlinkedScreen();
+      document.body.classList.remove("drawer-open");
       return;
     }
     var inner;
@@ -5430,8 +5478,10 @@
       if (!ut) return;
       var next = (ut.status || "active") === "active" ? "disabled" : "active";
       if (next === "disabled" && session && session.id === ut.id) { toast(L("You cannot stop your own account.", "مش تقدر توقف حسابك انت.")); return; }
+      ut.status = next; render();
       apiPost({ action: "userStatus", id: ut.id, status: next }).then(function (res) {
-        if (res && res.ok) refreshAccounts(function () { toast(next === "active" ? L("Account activated.", "الحساب اتفعّل.") : L("Account stopped.", "الحساب اتوقف.")); });
+        if (!(res && res.ok)) { ut.status = next === "active" ? "disabled" : "active"; render(); return; }
+        toast(next === "active" ? L("Account activated.", "الحساب اتفعّل.") : L("Account stopped.", "الحساب اتوقف."));
       });
       return;
     }
