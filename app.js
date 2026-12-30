@@ -4,7 +4,7 @@
 var D = window.SCHOOL_DATA;
 var app = document.getElementById("app");
 var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-var APP_VERSION = "v0.60";
+var APP_VERSION = "v0.61";
 var TOKEN = "";
 var SCHOOL_CODE = "";   // subscription code entered once per device
 var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -344,6 +344,8 @@ session = acc;
 normSession();
 try { writeStore("igs.session", JSON.stringify(acc)); } catch (e) {}
 LIVE = false; LOADERR = false; GATE_T0 = 0;
+var cachedNow = readSnap();
+if (cachedNow) { try { applySnap(cachedNow); } catch (eC2) {} }
 go("#/home");
 loadLive();
 }
@@ -4602,6 +4604,28 @@ return { id: u.id, username: u.username, role: u.role, personId: u.personId, nam
 });
 return out;
 }
+function saveSnap(snap) {
+if (!session || !snap) return;
+try { writeStore("igs.snap", JSON.stringify({ u: String(session.username || ""), at: Date.now(), snap: snap })); } catch (e) {}
+}
+function readSnap() {
+if (!session) return null;
+try {
+var raw = readStore("igs.snap");
+if (!raw) return null;
+var box = JSON.parse(raw);
+if (!box || !box.snap || String(box.u) !== String(session.username || "")) return null;
+return box.snap;
+} catch (e) { return null; }
+}
+function applySnap(snap) {
+window.__SNAP = snap;
+D = window.SCHOOL_DATA = hydrate(snap);
+DB = { v: 1, attendance: {}, timetable: {}, marks: {},
+plans: (D.plans || []).slice(),
+messages: (D.messages || []).slice() };
+LIVE = true;
+}
 function loadLive() {
 if (!API_URL) return;
 if (!TOKEN) return;
@@ -4609,8 +4633,8 @@ var attempt = 0;
 function go() {
 attempt++;
 apiGet().then(function (snap) {
-window.__SNAP = snap;
-D = window.SCHOOL_DATA = hydrate(snap);
+applySnap(snap);
+saveSnap(snap);
 if (session && (session.role === "parent" || session.role === "student")) {
 var me = (D.accounts || []).filter(function (a) { return String(a.username) === String(session.username); })[0];
 var live = me ? String(me.personId || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [];
@@ -4628,10 +4652,6 @@ try { writeStore("igs.session", JSON.stringify(session)); } catch (e1) {}
 }
 }
 }
-DB = { v: 1, attendance: {}, timetable: {}, marks: {},
-plans: (D.plans || []).slice(),
-messages: (D.messages || []).slice() };
-LIVE = true;
 render();
 var b = document.getElementById("liveBanner");
 if (b) b.parentNode.removeChild(b);
@@ -6278,6 +6298,10 @@ ui.publicApply = 1;
 try { history.replaceState(null, "", location.pathname + location.search + "#/apply"); } catch (e) { location.hash = "#/apply"; }
 }
 if (!location.hash) location.hash = session ? "#/home" : "#/login";
+if (session && !session.demo && TOKEN) {
+var cached = readSnap();
+if (cached) { try { applySnap(cached); } catch (eC) {} }
+}
 render();
 loadLive();
 })();
