@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.29";
+  var APP_VERSION = "v0.30";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -486,7 +486,7 @@
     return '<header class="appbar">' +
       '<button class="icon-btn" data-action="open-drawer" aria-label="menu">' + icon("menu") + "</button>" +
       '<div class="appbar-title"><strong>' + currentTitle(r) + "</strong>" +
-      '<span class="muted small">' + t("appName") + " · " + L(D.school.shortEn, D.school.shortAr) + "</span></div>" +
+      '<span class="muted small">' + t("appName") + " · " + L(D.school.shortEn, D.school.shortAr) + ' · <span class="ver">' + APP_VERSION + "</span></span></div>" +
       '<button class="lang-btn" data-action="lang">' + (lang === "ar" ? "EN" : "ع") + "</button>" +
       "</header>" +
       (session && session.role === "parent" && (D.students || []).length > 1
