@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.51";
+  var APP_VERSION = "v0.52";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -12,6 +12,7 @@
   var OWNER = null;       // owner session {token, schools[]}          // set to the Apps Script /exec URL when live
   var LIVE = false;
   var LOADERR = false;
+  var GATE_T0 = 0;
   var GOOGLE_CLIENT_ID = "282438866445-r5ib3171rh8d2jnsh9p1vp3vt0i6vkn4.apps.googleusercontent.com";
 
   /* ---------- language ---------- */
@@ -5062,12 +5063,17 @@
       mountGoogle();
       return;
     }
-    if (API_URL && TOKEN && session && !session.demo && !LIVE) {
-      app.innerHTML = loadingScreen();
-      document.body.classList.remove("drawer-open");
-      return;
-    }
-    if (isPupilRole() && LIVE && !studentById(session.personId)) {
+    if (isPupilRole() && !session.demo && !studentById(session.personId)) {
+      var gateOpen = API_URL && TOKEN && !LIVE && !LOADERR && (!GATE_T0 || Date.now() - GATE_T0 < 8000);
+      if (gateOpen) {
+        if (!GATE_T0) {
+          GATE_T0 = Date.now();
+          setTimeout(function () { render(); }, 8000);
+        }
+        app.innerHTML = loadingScreen();
+        document.body.classList.remove("drawer-open");
+        return;
+      }
       app.innerHTML = unlinkedScreen();
       document.body.classList.remove("drawer-open");
       return;
