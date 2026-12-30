@@ -4,7 +4,7 @@
 var D = window.SCHOOL_DATA;
 var app = document.getElementById("app");
 var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-var APP_VERSION = "v0.58";
+var APP_VERSION = "v0.59";
 var TOKEN = "";
 var SCHOOL_CODE = "";   // subscription code entered once per device
 var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -402,6 +402,7 @@ function permAllowed(role, modId) {
 if (!role) return false;
 if (role === "admin") return true;
 if (modId === "users" || modId === "schooladmin" || modId === "system") return false;
+if ((role === "student" || role === "parent") && (modId === "classes" || modId === "students")) return true;
 var p = permTable()[modId] || DEFAULT_PERMS[modId];
 if (!p) return role !== "student" && role !== "parent";
 return !!p[role];
