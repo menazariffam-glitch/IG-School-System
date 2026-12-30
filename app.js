@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.23";
+  var APP_VERSION = "v0.25";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -374,7 +374,7 @@
     if (role === "admin") return true;
     if (modId === "users" || modId === "schooladmin" || modId === "system") return false;
     var p = permTable()[modId];
-    if (!p) return true;
+    if (!p) return role !== "student" && role !== "parent";
     return !!p[role];
   }
   function canSee(mod) { return session ? permAllowed(session.role, mod.id) : false; }
@@ -600,7 +600,7 @@
       var mods = MODULES.filter(function (m) {
         if (m.group !== g.id) return false;
         if (m.adminOnly && session.role !== "admin") return false;
-        if (isOwn) return ["timetable", "messenger", "attendance", "markbook", "planner"].indexOf(m.id) >= 0;
+        if (isOwn) return ["timetable", "planner", "homework", "attendance", "markbook", "termreports", "examtimetable", "remarks", "choices", "results", "monthly", "messenger", "library", "behaviour"].indexOf(m.id) >= 0;
         return true;
       });
       if (!mods.length) return "";
@@ -651,6 +651,17 @@
 
   /* ---------- students ---------- */
   function studentsScreen() {
+    if (isPupilRole()) {
+      var own = studentById(session.personId);
+      var ownList = own ? [own] : [];
+      return '<div class="page"><h3 class="sub-label">' + L("My record", "بياناتي") + "</h3>" +
+        '<div class="list">' + ownList.map(function (s) {
+          var f = fgById(s.formGroup);
+          return '<a class="row" href="#/student/' + esc(s.id) + '"><span class="avatar">' + initials(s) + "</span>" +
+            '<span class="row-main"><strong>' + esc(personName(s)) + "</strong>" +
+            '<span class="muted small">' + esc(f ? nm(f) : "") + " · " + esc(s.id) + "</span></span>" + icon("chevron", "chev") + "</a>";
+        }).join("") + "</div></div>";
+    }
     var list = session.role === "teacher"
       ? D.students.filter(function (s) {
           return D.classes.some(function (c) { return c.teacher === session.personId && c.formGroup === s.formGroup; });
@@ -4905,8 +4916,9 @@
     else if (r.path === "reports") inner = reportsScreen();
     else if (r.path === "soon") inner = soonScreen(r.id);
     else inner = homeScreen();
+    var ownStudentPage = r.path === "student" && isPupilRole() && String(r.id || session.personId) === String(session.personId);
     var gateMod = r.path === "student" ? "students" : r.path === "class" ? "classes" : r.path === "receipt" ? "finance" : r.path === "settings" ? "system" : r.path === "soon" ? r.id : r.path;
-    if (session && gateMod && !permAllowed(session.role, gateMod)) inner = homeScreen();
+    if (session && gateMod && !ownStudentPage && !permAllowed(session.role, gateMod)) inner = homeScreen();
     app.innerHTML = shell(inner);
     if (r.path !== "login") writeStore("igs.lastroute", "#/" + r.path + (r.id ? "/" + r.id : ""));
   }
