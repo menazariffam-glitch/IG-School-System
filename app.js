@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.46";
+  var APP_VERSION = "v0.47";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -488,13 +488,14 @@
       "</div>";
   }
   function kidOptions() {
-    var kids = kidList();
-    if (session && session.role === "parent" && kids.length < 2) {
-      var me = (D.accounts || []).filter(function (a) { return String(a.username) === String(session.username); })[0];
-      var ids = me ? String(me.personId || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [];
-      if (ids.length > kids.length) kids = ids;
-    }
-    return kids;
+    if (!session || session.role !== "parent") return [];
+    var out = [];
+    function add(id) { id = String(id || "").trim(); if (id && out.indexOf(id) < 0) out.push(id); }
+    kidList().forEach(add);
+    var me = (D.accounts || []).filter(function (a) { return String(a.username) === String(session.username); })[0];
+    if (me) String(me.personId || "").split(",").forEach(add);
+    if (LIVE && (D.students || []).length > 1) (D.students || []).forEach(function (st) { add(st.id); });
+    return out;
   }
   function shell(inner) {
     var r = route();
