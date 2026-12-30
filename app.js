@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.37";
+  var APP_VERSION = "v0.38";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -482,6 +482,15 @@
       '<button class="btn ghost full" data-action="signout">' + icon("logout") + t("signOut") + "</button>" +
       "</div>";
   }
+  function kidOptions() {
+    var kids = kidList();
+    if (session && session.role === "parent" && kids.length < 2) {
+      var me = (D.accounts || []).filter(function (a) { return String(a.username) === String(session.username); })[0];
+      var ids = me ? String(me.personId || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [];
+      if (ids.length > kids.length) kids = ids;
+    }
+    return kids;
+  }
   function shell(inner) {
     var r = route();
     return '<header class="appbar">' +
@@ -490,9 +499,9 @@
       '<span class="muted small">' + t("appName") + " · " + L(D.school.shortEn, D.school.shortAr) + ' · <span class="ver">' + APP_VERSION + "</span></span></div>" +
       '<button class="lang-btn" data-action="lang">' + (lang === "ar" ? "EN" : "ع") + "</button>" +
       "</header>" +
-      (session && session.role === "parent" && kidList().length > 1
+      (session && session.role === "parent" && kidOptions().length > 1
         ? '<div class="kid-bar"><label for="kidSwitch">' + L("Child", "الابن") + '</label><select id="kidSwitch" class="select kid-select" data-kid-switch>' +
-          kidList().map(function (k) {
+          kidOptions().map(function (k) {
             var st = studentById(k);
             return '<option value="' + esc(k) + '"' + (String(k) === String(session.personId) ? " selected" : "") + ">" + esc(st ? personName(st) : k) + "</option>";
           }).join("") + "</select></div>"
