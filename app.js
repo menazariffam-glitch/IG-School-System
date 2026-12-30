@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.39";
+  var APP_VERSION = "v0.41";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -547,13 +547,14 @@
       '<p class="foot-note" style="text-align:center;margin-top:6px">' +
       L("Signed in to another school? ", "مسجل على مدرسة تانية؟ ") +
       '<button class="link-btn" data-action="change-code">' + L("Enter the school code again", "اكتب كود المدرسة تاني") + "</button></p>" +
+      (LIVE ? "" :
       '<div class="demo-block"><div class="muted small">' + t("demoAccounts") + "</div>" +
       '<div class="demo-row">' +
       '<button class="btn ghost sm" data-demo="admin">' + t("admin") + "</button>" +
       '<button class="btn ghost sm" data-demo="youssef">' + t("teacher") + "</button>" +
       '<button class="btn ghost sm" data-demo="sara">' + t("student") + "</button>" +
       '<button class="btn ghost sm" data-demo="parent">' + t("parent") + "</button>" +
-      "</div></div>" +
+      "</div></div>") +
       '<div class="login-foot"><button class="link-btn" data-action="lang">' + (lang === "ar" ? "English" : "العربية") + "</button>" +
       "<span>" + APP_VERSION + " · " + (LIVE ? L("Live", "مباشر") : t("stage")) + "</span></div>" +
       "</div></div>";
@@ -4411,6 +4412,10 @@
   }
   function apiPost(payload) {
     if (!API_URL) return Promise.resolve(null);
+    if (!TOKEN) {
+      if (session && session.demo) { try { toast(L("Demo mode - this change is not saved.", "وضع تجريبي - التغيير مش هيتحفظ.")); } catch (e) {} }
+      return Promise.resolve({ ok: 0, error: "demo" });
+    }
     payload.token = TOKEN;
     return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) })
       .then(function (r) { return r.json(); })
@@ -4624,6 +4629,7 @@
   }
   function loadLive() {
     if (!API_URL) return;
+    if (!TOKEN) return;
     var attempt = 0;
     function go() {
       attempt++;
