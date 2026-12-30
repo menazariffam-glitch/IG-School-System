@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.28";
+  var APP_VERSION = "v0.29";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -4909,7 +4909,13 @@
     var inner;
     if (r.path === "home") inner = homeScreen();
     else if (r.path === "students") inner = studentsScreen();
-    else if (r.path === "student") inner = studentScreen(r.id || session.personId);
+    else if (r.path === "student") {
+      if (session.role === "parent" && r.id && isMyChild(r.id)) {
+        ui.activeKid = String(r.id); session.personId = String(r.id);
+        try { writeStore("igs.session", JSON.stringify(session)); } catch (e0) {}
+      }
+      inner = studentScreen(r.id || session.personId);
+    }
     else if (r.path === "classes") inner = classesScreen();
     else if (r.path === "class") inner = classScreen(r.id);
     else if (r.path === "timetable") inner = timetableScreen();
