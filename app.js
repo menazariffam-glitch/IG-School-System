@@ -4,7 +4,7 @@
 var D = window.SCHOOL_DATA;
 var app = document.getElementById("app");
 var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-var APP_VERSION = "v0.61";
+var APP_VERSION = "v0.62";
 var TOKEN = "";
 var SCHOOL_CODE = "";   // subscription code entered once per device
 var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -519,7 +519,7 @@ return userStrip() + '<header class="appbar">' +
 '<button class="lang-btn" data-action="lang">' + (lang === "ar" ? "EN" : "ع") + "</button>" +
 "</header>" +
 (session && session.role === "parent" && kidOptions().length > 1
-? ((ui.renderPath || route().path) === "home"
+? ((ui.renderPath || route().path) === "home" || (ui.renderPath || route().path) === "student"
 ? '<div class="kid-bar"><label for="kidSwitch">' + L("Child", "الابن") + '</label><select id="kidSwitch" class="select kid-select" data-kid-switch>' +
 kidOptions().map(function (k) {
 var st0 = studentById(k);
@@ -821,11 +821,16 @@ fact(t("guardian"), nm(guardian.name) + " (" + L(guardian.relation === "mother" 
 "</div></section>" +
 '<section class="card"><h3 class="sub-label">' + t("guardian") + "</h3>" +
 '<div class="contact">' +
-'<a class="contact-row" href="tel:' + guardian.phone.replace(/\s/g, "") + '">' + icon("phone") + "<span>" + guardian.phone + "</span></a>" +
-'<div class="contact-row">' + icon("edit") + "<span>" + guardian.email + "</span></div>" +
+'<a class="contact-row" href="tel:' + guardian.phone.replace(/\s/g, "") + '">' + icon("phone") + "<span>" + ltrVal(guardian.phone) + "</span></a>" +
+'<div class="contact-row">' + icon("edit") + "<span>" + ltrVal(guardian.email) + "</span></div>" +
 "</div></section>" +
 (s.medical ? '<section class="card note-card">' + icon("heart") + "<div><strong>" + t("medical") + "</strong><p>" + nm(s.medical) + "</p></div></section>" : "") +
 (s.sen ? '<section class="card note-card">' + icon("book") + "<div><strong>" + t("sen") + "</strong><p>" + nm(s.sen) + "</p></div></section>" : "");
+}
+function ltrVal(v) {
+var t2 = String(v == null ? "" : v);
+if (!t2) return "";
+return '<span class="ltr-val">' + esc(t2) + "</span>";
 }
 function fact(label, value) {
 return '<div class="fact"><span class="muted small">' + label + "</span><strong>" + value + "</strong></div>";
@@ -948,7 +953,7 @@ return '<div class="row plain">' +
 '<span class="avatar">' + initials(p) + "</span>" +
 '<span class="row-main"><strong>' + personName(p) + "</strong>" +
 '<span class="muted small">' + nm(p.job) + " · " + nm(p.dept) + "</span>" +
-'<span class="muted small">' + p.email + " · " + p.phone + "</span></span>" +
+'<span class="muted small">' + ltrVal(p.email) + " · " + ltrVal(p.phone) + "</span></span>" +
 '<span class="chip ' + (p.role === "admin" ? "chip-brand" : "chip-quiet") + '">' + t(p.role) + "</span></div>";
 }).join("");
 return '<div class="page"><div class="count muted small">' + list.length + " " + t("staffCount") + "</div>" +
@@ -1754,7 +1759,7 @@ if (ui.appFilter) list = list.filter(function (x) { return String(x.status || "n
 var rows = list.map(function (x) {
 return '<div class="row plain"><span class="avatar sm">' + esc((x.nameEn || "?").slice(0, 2).toUpperCase()) + "</span>" +
 '<span class="row-main"><a href="#/apply/' + x.id + '"><strong>' + esc(x.nameEn) + "</strong></a>" +
-'<span class="muted small">' + esc(x.yearGroup || "") + " · " + esc(x.guardian || "") + " · " + esc(x.phone || "") + "</span></span>" +
+'<span class="muted small">' + esc(x.yearGroup || "") + " · " + esc(x.guardian || "") + " · " + ltrVal(x.phone || "") + "</span></span>" +
 '<span class="chip ' + (x.status === "accepted" ? "chip-brand" : "chip-quiet") + '">' + esc(x.status) + "</span>" +
 (isAdmin ? '<button class="btn ghost sm" data-app-ok="' + x.id + '">' + L("Accept", "قبول") + "</button>" +
 '<button class="btn ghost sm" data-app-no="' + x.id + '">' + L("Reject", "رفض") + "</button>" +
@@ -4169,12 +4174,12 @@ var facts = "";
 if (me && isPupilRole()) {
 facts = fact(L("Student", "الطالب"), personName(me)) +
 fact(L("Guardian", "ولي الأمر"), nm(me.guardian.name)) +
-fact(L("Guardian phone", "تليفون ولي الأمر"), me.guardian.phone || "-") +
-fact(L("Guardian email", "إيميل ولي الأمر"), me.guardian.email || "-") +
+fact(L("Guardian phone", "تليفون ولي الأمر"), me.guardian.phone ? ltrVal(me.guardian.phone) : "-") +
+fact(L("Guardian email", "إيميل ولي الأمر"), me.guardian.email ? ltrVal(me.guardian.email) : "-") +
 fact(L("Medical", "طبي"), me.medical ? nm(me.medical) : L("None", "مفيش"));
 } else if (me) {
 facts = fact(L("Name", "الاسم"), personName(me)) +
-fact(L("Phone", "التليفون"), me.phone || "-") + fact(L("Email", "الإيميل"), me.email || "-");
+fact(L("Phone", "التليفون"), me.phone ? ltrVal(me.phone) : "-") + fact(L("Email", "الإيميل"), me.email ? ltrVal(me.email) : "-");
 }
 var all = (D.dataRequests || []).slice().sort(function (a, b) { return String(a.created) < String(b.created) ? 1 : -1; });
 var list = admin ? all : all.filter(function (r) { return me && String(r.personId) === String(me.id); });
@@ -5739,6 +5744,7 @@ if (e.target.matches("[data-kid-switch]")) {
 ui.activeKid = e.target.value;
 session.personId = e.target.value;
 try { writeStore("igs.session", JSON.stringify(session)); } catch (e0) {}
+if (route().path === "student") { location.hash = "#/student/" + e.target.value; return; }
 render();
 return;
 }
