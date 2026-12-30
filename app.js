@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.33";
+  var APP_VERSION = "v0.34";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -3939,6 +3939,41 @@
     var on = (a.status || "active") === "active";
     return '<span class="chip ' + (on ? "chip-ok" : "chip-bad") + '">' + L(on ? "Active" : "Stopped", on ? "شغال" : "موقوف") + "</span>";
   }
+
+  function kidIdsOf(u) {
+    return String((u && u.personId) || "").split(",").map(function (v) { return v.trim(); }).filter(Boolean);
+  }
+  function kidChipsHtml() {
+    var ids = ui.userKids || [];
+    if (!ids.length) return '<span class="muted small">' + L("No children linked yet.", "مفيش أطفال مربوطين.") + "</span>";
+    return ids.map(function (id) {
+      var st = studentById(id);
+      return '<span class="kid-chip">' + esc(st ? personName(st) : id) +
+        '<button type="button" class="chip-x" data-kid-remove="' + esc(id) + '" aria-label="' + esc(L("Remove", "شيل")) + '">\u00d7</button></span>';
+    }).join("");
+  }
+  function kidListHtml() {
+    var q = String(ui.kidQuery || "").toLowerCase().trim();
+    var chosen = ui.userKids || [];
+    var list = (D.students || []).filter(function (s) {
+      if (chosen.indexOf(String(s.id)) >= 0) return false;
+      if (!q) return true;
+      var hay = (personName(s) + " " + s.first.en + " " + s.last.en + " " + s.first.ar + " " + s.last.ar + " " + s.id).toLowerCase();
+      return hay.indexOf(q) >= 0;
+    }).sort(function (a, b) { return personName(a) < personName(b) ? -1 : 1; });
+    if (!list.length) return '<p class="muted small kid-empty">' + L("No match.", "مفيش نتيجة.") + "</p>";
+    var shown = list.slice(0, 60);
+    return shown.map(function (s) {
+      var fg = fgById(s.formGroup);
+      return '<button type="button" class="kid-opt" data-kid-add="' + esc(s.id) + '">' + esc(personName(s)) +
+        '<span class="muted small"> · ' + esc(fg ? nm(fg) : "") + " · " + esc(s.id) + "</span></button>";
+    }).join("") + (list.length > shown.length ? '<p class="muted small kid-empty">' + L("Type to narrow the list.", "اكتب عشان تضيّق القايمة.") + "</p>" : "");
+  }
+  function paintKids() {
+    var c = document.getElementById("kidChips"), l = document.getElementById("kidList");
+    if (c) c.innerHTML = kidChipsHtml();
+    if (l) l.innerHTML = kidListHtml();
+  }
   function userFields(u) {
     var roles = ["admin", "teacher", "student", "parent"];
     var people = (u.role === "student" || u.role === "parent")
@@ -3952,14 +3987,16 @@
       '<label>' + L("Role", "الدور") + '<select class="select" data-userfield="role">' + roles.map(function (r) {
         return '<option value="' + r + '"' + (u.role === r ? " selected" : "") + ">" + t(r) + "</option>";
       }).join("") + "</select></label>" +
-      '<label>' + L("Linked to", "مربوط بـ") + (u.role === "parent"
-        ? '<select class="select" multiple size="6" data-userfield="personId">' + people.map(function (x) {
-            var chosen = String(u.personId || "").split(",").map(function (v) { return v.trim(); });
-            return '<option value="' + x.id + '"' + (chosen.indexOf(x.id) >= 0 ? " selected" : "") + ">" + esc(x.label) + "</option>";
-          }).join("") + '</select><span class="muted small">' + L("Pick one or more children", "اختار طالب أو أكتر") + "</span>"
-        : '<select class="select" data-userfield="personId"><option value="">-</option>' + people.map(function (x) {
+      (u.role === "parent"
+        ? '<div class="uf-wide"><span class="uf-label">' + L("Linked to", "مربوط بـ") + '</span>' +
+          '<div class="kid-picker">' +
+          '<div class="kid-chips" id="kidChips">' + kidChipsHtml() + "</div>" +
+          '<input class="kid-search" data-kid-search type="search" autocapitalize="none" spellcheck="false" placeholder="' + esc(L("Search by name or student number", "ابحث بالاسم أو رقم الطالب")) + '" value="' + esc(ui.kidQuery || "") + '">' +
+          '<div class="kid-list" id="kidList">' + kidListHtml() + "</div>" +
+          "</div></div>"
+        : '<label>' + L("Linked to", "مربوط بـ") + '<select class="select" data-userfield="personId"><option value="">-</option>' + people.map(function (x) {
             return '<option value="' + x.id + '"' + (u.personId === x.id ? " selected" : "") + ">" + esc(x.label) + "</option>";
-          }).join("") + "</select>") + "</label>" +
+          }).join("") + "</select></label>") +
       '<label>' + (u.id ? L("New password (leave empty to keep)", "باسورد جديد (سيبه فاضي لو مش عايز تغييره)") : L("Temporary password", "باسورد مؤقت")) +
       '<input data-userfield="password" type="text" autocomplete="new-password" spellcheck="false" placeholder="' + esc(L("at least 6 characters", "6 حروف على الأقل")) + '"></label>' +
       "</div>";
@@ -3968,6 +4005,7 @@
     var head = '<div class="tools"><button class="btn primary" data-action="user-new">' + icon("plus") + " " + L("New account", "حساب جديد") + "</button></div>";
     if (ui.userEdit) {
       var u = ui.userEdit;
+      if (ui.userKidsFor !== (u.id || "new")) { ui.userKids = kidIdsOf(u); ui.kidQuery = ""; ui.userKidsFor = u.id || "new"; }
       return '<div class="page"><a class="back" href="#/users">' + icon("chevron", "back-ic") + L("Users & accounts", "المستخدمين والحسابات") + "</a>" +
         '<section class="card"><h3 class="sub-label">' + (u.id ? L("Edit account", "تعديل حساب") : L("New account", "حساب جديد")) + "</h3>" +
         '<form class="user-form" data-form="user">' + userFields(u) +
@@ -4034,8 +4072,9 @@
     if (f.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) return fail(L("That email does not look right.", "الإيميل شكله غلط."));
     if (!u.id && f.password.length < 6) return fail(L("Temporary password must be at least 6 characters.", "الباسورد المؤقت 6 حروف على الأقل."));
     if (f.password && f.password.length < 6) return fail(L("Password must be at least 6 characters.", "الباسورد 6 حروف على الأقل."));
+    var pid = f.role === "parent" ? (ui.userKids || []).join(",") : (f.personId || "");
     var payload = { action: "userSave", id: u.id || "", username: f.username.trim().toLowerCase(), nameEn: f.nameEn.trim(),
-      nameAr: (f.nameAr || "").trim() || f.nameEn.trim(), email: f.email.trim().toLowerCase(), role: f.role, personId: f.personId || "" };
+      nameAr: (f.nameAr || "").trim() || f.nameEn.trim(), email: f.email.trim().toLowerCase(), role: f.role, personId: pid };
     var work = f.password ? (function () {
       var salt = newSalt();
       return pbkdf2Hex(f.password, salt, 100000).then(function (ver) {
@@ -4047,6 +4086,7 @@
       if (res && res.ok) {
         var msg = f.password ? L("Saved. Temporary password: ", "اتحفظ. الباسورد المؤقت: ") + f.password : L("Saved.", "اتحفظ.");
         ui.userEdit = null;
+        ui.userKids = undefined; ui.userKidsFor = null; ui.kidQuery = "";
         refreshAccounts(function () { toast(msg); });
       } else {
         var er = (res && res.error) || "";
@@ -5000,7 +5040,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-exp-del],[data-com-del],[data-sit-del],[data-alert-read],[data-remark-ok],[data-remark-no],[data-remark-parent],[data-remark-send],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit],[data-hw-del],[data-hw-open],[data-hw-mark],[data-cover-del],[data-la-set],[data-meet-book],[data-meet-cancel],[data-meet-del],[data-exit-print],[data-exit-del]");
+    var el = e.target.closest("[data-action],[data-demo],[data-tab],[data-setlang],[data-att],[data-slot],[data-rpt],[data-owner],[data-track],[data-rub],[data-fa-del],[data-rub-del],[data-cr],[data-cr-del],[data-bh-del],[data-nn-del],[data-lib-del],[data-lib-ret],[data-res-del],[data-act-del],[data-act-join],[data-act-cancel],[data-app-ok],[data-app-no],[data-app-del],[data-bus-del],[data-stop-del],[data-rider-del],[data-exp-del],[data-com-del],[data-sit-del],[data-alert-read],[data-remark-ok],[data-remark-no],[data-remark-parent],[data-remark-send],[data-fee-del],[data-pay-del],[data-fee-rcpt],[data-disc-del],[data-inst-clear],[data-req-ok],[data-req-no],[data-house-del],[data-fg-del],[data-appfilter],[data-print],[data-admit-reset],[data-choice-add],[data-choice-del],[data-choice-ok],[data-choice-no],[data-pick],[data-pick-submit],[data-hw-del],[data-hw-open],[data-hw-mark],[data-cover-del],[data-la-set],[data-meet-book],[data-meet-cancel],[data-meet-del],[data-exit-print],[data-exit-del],[data-kid-add],[data-kid-remove]");
     if (!el) return;
     var a = el.getAttribute("data-action");
     if (a === "open-drawer") { document.body.classList.add("drawer-open"); return; }
@@ -5100,6 +5140,22 @@
       return;
     }
     if (a === "purge-samples") { purgeSamples(); return; }
+    if (el.hasAttribute("data-kid-add")) {
+      var ka = el.getAttribute("data-kid-add");
+      ui.userKids = (ui.userKids || []);
+      if (ui.userKids.indexOf(ka) < 0) ui.userKids.push(ka);
+      ui.kidQuery = "";
+      var ks = document.querySelector("[data-kid-search]");
+      if (ks) ks.value = "";
+      paintKids();
+      return;
+    }
+    if (el.hasAttribute("data-kid-remove")) {
+      var kr = el.getAttribute("data-kid-remove");
+      ui.userKids = (ui.userKids || []).filter(function (x) { return x !== kr; });
+      paintKids();
+      return;
+    }
     if (a === "perm-reset") {
       if (!window.confirm(L("Reset permissions to the defaults?", "ترجّع الصلاحيات للافتراضي؟"))) return;
       apiPost({ action: "permReset" }).then(function (res) {
@@ -5563,6 +5619,12 @@
   }
   document.addEventListener("input", function (e) {
     if (e.target.matches("[data-filter-text]")) applyFilters();
+    if (e.target.matches("[data-kid-search]")) {
+      ui.kidQuery = e.target.value;
+      var kl = document.getElementById("kidList");
+      if (kl) kl.innerHTML = kidListHtml();
+      return;
+    }
   });
   document.addEventListener("change", function (e) {
     if (e.target.matches("[data-filter-fg]")) applyFilters();
@@ -5573,7 +5635,7 @@
     if (e.target.matches("[data-res-student]")) { ui.resStudent = e.target.value; render(); }
     if (e.target.matches("[data-exit-date]")) { ui.exitDate = e.target.value; ui.exitShow = ""; render(); }
     if (e.target.matches('[data-userfield="role"]')) {
-      if (ui.userEdit) { ui.userEdit.role = e.target.value; ui.userEdit.personId = ""; render(); }
+      if (ui.userEdit) { ui.userEdit.role = e.target.value; ui.userEdit.personId = ""; ui.userKids = []; ui.userKidsFor = ui.userEdit.id || "new"; ui.kidQuery = ""; render(); }
       return;
     }
     if (e.target.matches("[data-kid-switch]")) {
