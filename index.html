@@ -459,11 +459,14 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
 .kid-bar label{display:block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#0f766e;margin:0 0 6px}
 .kid-bar .select,.kid-select{display:block;width:100%;max-width:none;box-sizing:border-box;min-height:46px;font-size:17px;font-weight:700;border:2px solid #0f766e;border-radius:10px;background:#fff;color:#0f172a;padding:0 12px}
 
+
 .pw-wrap{position:relative;display:block}
-.pw-wrap input{width:100%;box-sizing:border-box;padding-right:44px}
-.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;padding:6px;line-height:0;cursor:pointer;color:#64748b}
-.pw-eye .ic{width:20px;height:20px}
+.pw-wrap input{width:100%;box-sizing:border-box;padding-left:46px}
+.pw-eye{position:absolute;left:4px;top:50%;transform:translateY(-50%);background:transparent;border:0;padding:8px;line-height:0;cursor:pointer;color:#64748b;z-index:2}
+.pw-eye .ic{width:22px;height:22px}
 .pw-eye.is-on{color:#0f766e}
+html[dir="rtl"] .pw-wrap input{padding-left:12px;padding-right:46px}
+html[dir="rtl"] .pw-eye{left:auto;right:4px}
 </style>
 </head>
 <body>
@@ -717,6 +720,6 @@ textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
   };
 })();
 </script>
-<script src="app.js?v=43"></script>
+<script src="app.js?v=44"></script>
 </body>
 </html>
