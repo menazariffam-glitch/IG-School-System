@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.43";
+  var APP_VERSION = "v0.44";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -537,7 +537,7 @@
       '<p class="school-line">' + L(D.school.nameEn, D.school.nameAr) + " · " + nm(D.school.term) + " " + D.school.year + "</p>" +
       '<form class="login-form" data-form="login">' +
       '<label>' + t("username") + '<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false"></label>' +
-      '<label>' + t("password") + '<span class="pw-wrap"><input name="password" type="password" autocomplete="current-password"><button type="button" class="pw-eye" data-action="pw-eye" aria-label="' + esc(L("Show password", "وري الباسورد")) + '">' + icon("eye") + '</button></span></label>' +
+      '<label>' + t("password") + '<span class="pw-wrap"><button type="button" class="pw-eye" data-action="pw-eye" aria-label="' + esc(L("Show password", "وري الباسورد")) + '">' + icon("eye") + '</button><input name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"></span></label>' +
       '<p class="form-err" id="loginErr"></p>' +
       '<button class="btn primary full" type="submit">' + t("signIn") + "</button>" +
       "</form>" +
@@ -5621,7 +5621,7 @@
     if (!f) return;
     e.preventDefault();
     if (API_URL) {
-      liveLogin(f.username.value, f.password.value).then(function (res) {
+      liveLogin(String(f.username.value || "").trim(), String(f.password.value || "").trim()).then(function (res) {
         if (res && res.ok && res.result) {
           var u = res.result;
           if (u.token) { TOKEN = u.token; writeStore("igs.token", TOKEN); }
@@ -5643,7 +5643,7 @@
       });
       return;
     }
-    var acc = accountByLogin(f.username.value, f.password.value);
+    var acc = accountByLogin(String(f.username.value || "").trim(), String(f.password.value || "").trim());
     if (!acc) {
       var err = document.getElementById("loginErr");
       if (err) err.textContent = L("Wrong username or password", "اسم المستخدم أو كلمة السر غلط");
