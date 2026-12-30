@@ -4,7 +4,7 @@
 var D = window.SCHOOL_DATA;
 var app = document.getElementById("app");
 var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-var APP_VERSION = "v0.59";
+var APP_VERSION = "v0.60";
 var TOKEN = "";
 var SCHOOL_CODE = "";   // subscription code entered once per device
 var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -402,6 +402,7 @@ function permAllowed(role, modId) {
 if (!role) return false;
 if (role === "admin") return true;
 if (modId === "users" || modId === "schooladmin" || modId === "system") return false;
+if (modId === "home") return true;
 if ((role === "student" || role === "parent") && (modId === "classes" || modId === "students")) return true;
 var p = permTable()[modId] || DEFAULT_PERMS[modId];
 if (!p) return role !== "student" && role !== "parent";
@@ -526,7 +527,7 @@ return '<option value="' + esc(k) + '"' + (String(k) === String(session.personId
 esc((function () { var st1 = studentById(session.personId); return st1 ? personName(st1) : String(session.personId || ""); })()) + "</strong></div>")
 : "") +
 '<main class="view">' + inner + "</main>" +
-'<p class="copy-line">' + COPY_LINE + "</p>" +
+'<p class="copy-line" dir="ltr">' + COPY_LINE + "</p>" +
 '<nav class="tabbar">' +
 tabItem("home", "home", "#/home") +
 tabItem("students", "users", session.role === "student" || session.role === "parent" ? "#/student/" + session.personId : "#/students") +
@@ -563,7 +564,7 @@ return '<div class="login">' +
 '<div class="gsi-host" id="gsiHost"></div>' +
 '<p class="form-err" id="gsiErr"></p>' +
 '<a class="btn ghost full apply-link" href="apply.html">' + L("Apply for a place · تقديم طلب التحاق", "تقديم طلب التحاق · Apply for a place") + "</a>" +
-'<p class="copy-line" style="margin-top:10px">' + COPY_LINE + "</p>" +
+'<p class="copy-line" dir="ltr" style="margin-top:10px">' + COPY_LINE + "</p>" +
 '<p class="foot-note" style="text-align:center;margin-top:6px">' +
 L("Signed in to another school? ", "مسجل على مدرسة تانية؟ ") +
 '<button class="link-btn" data-action="change-code">' + L("Enter the school code again", "اكتب كود المدرسة تاني") + "</button></p>" +
@@ -619,7 +620,7 @@ return '<div class="login"><div class="login-card">' +
 '<p class="form-err" id="ownErr"></p>' +
 '<button class="btn primary full" type="submit">' + L("Open", "فتح") + "</button></form>" +
 '<div class="login-foot"><button class="link-btn" data-action="lang">' + (lang === "ar" ? "English" : "العربية") + "</button></div>" +
-'<p class="copy-line">' + COPY_LINE + "</p>" +
+'<p class="copy-line" dir="ltr">' + COPY_LINE + "</p>" +
 "</div></div>";
 }
 var rows = OWNER.schools.map(function (s) {
@@ -5082,6 +5083,7 @@ else if (r.path === "soon") inner = soonScreen(r.id);
 else inner = homeScreen();
 var ownStudentPage = r.path === "student" && isPupilRole() && String(r.id || session.personId) === String(session.personId);
 var gateMod = r.path === "student" ? "students" : r.path === "class" ? "classes" : r.path === "receipt" ? "finance" : r.path === "settings" ? "system" : r.path === "soon" ? r.id : r.path;
+if (gateMod === "home" || gateMod === "login") gateMod = null;
 if (session && gateMod && !ownStudentPage && !permAllowed(session.role, gateMod)) inner = notAllowedScreen();
 app.innerHTML = shell(inner);
 if (r.path !== "login") writeStore("igs.lastroute", "#/" + r.path + (r.id ? "/" + r.id : ""));
