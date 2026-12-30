@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.45";
+  var APP_VERSION = "v0.46";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -424,7 +424,11 @@
     if (location.hash === hash) { render(); return; }
     location.hash = hash;
   }
-  window.addEventListener("hashchange", function () { render(); window.scrollTo(0, 0); });
+  window.addEventListener("hashchange", function () { ui.userEdit = null; ui.userPw = null; render(); window.scrollTo(0, 0); });
+  document.addEventListener("click", function (e) {
+    var navLink = e.target.closest ? e.target.closest('a[href^="#/"]') : null;
+    if (navLink) { ui.userEdit = null; ui.userPw = null; }
+  }, true);
 
   /* ---------- shell ---------- */
   function currentTitle(r) {
