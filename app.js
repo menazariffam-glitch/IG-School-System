@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.41";
+  var APP_VERSION = "v0.43";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -273,6 +273,7 @@
   ];
 
   var ICONS = {
+    eye: "M12 5c-5 0-9 4.5-9 7s4 7 9 7 9-4.5 9-7-4-7-9-7zm0 11a4 4 0 110-8 4 4 0 010 8z",
     plus: "M12 5v14M5 12h14",
     download: "M12 3v12M7 11l5 5 5-5M5 21h14",
     book: "M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5V5.5zM20 18v3H6.5",
@@ -536,7 +537,7 @@
       '<p class="school-line">' + L(D.school.nameEn, D.school.nameAr) + " · " + nm(D.school.term) + " " + D.school.year + "</p>" +
       '<form class="login-form" data-form="login">' +
       '<label>' + t("username") + '<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false"></label>' +
-      '<label>' + t("password") + '<input name="password" type="password" autocomplete="current-password"></label>' +
+      '<label>' + t("password") + '<span class="pw-wrap"><input name="password" type="password" autocomplete="current-password"><button type="button" class="pw-eye" data-action="pw-eye" aria-label="' + esc(L("Show password", "وري الباسورد")) + '">' + icon("eye") + '</button></span></label>' +
       '<p class="form-err" id="loginErr"></p>' +
       '<button class="btn primary full" type="submit">' + t("signIn") + "</button>" +
       "</form>" +
@@ -547,7 +548,7 @@
       '<p class="foot-note" style="text-align:center;margin-top:6px">' +
       L("Signed in to another school? ", "مسجل على مدرسة تانية؟ ") +
       '<button class="link-btn" data-action="change-code">' + L("Enter the school code again", "اكتب كود المدرسة تاني") + "</button></p>" +
-      (LIVE ? "" :
+      (SCHOOL_CODE ? "" :
       '<div class="demo-block"><div class="muted small">' + t("demoAccounts") + "</div>" +
       '<div class="demo-row">' +
       '<button class="btn ghost sm" data-demo="admin">' + t("admin") + "</button>" +
@@ -4393,9 +4394,14 @@
 
 
   /* ---------- server (Google Sheet via Apps Script) ---------- */
-  function apiGet() {
+  function apiGet(noRetry) {
     return fetch(API_URL + "?t=" + Date.now() + "&token=" + encodeURIComponent(TOKEN)).then(function (r) { return r.json(); }).then(function (j) {
-      if (j && j.error === "unauthorized") { clearToken(); throw new Error("unauthorized"); }
+      if (j && j.error === "unauthorized") {
+        if (!noRetry && TOKEN) {
+          return new Promise(function (res) { setTimeout(res, 900); }).then(function () { return apiGet(true); });
+        }
+        clearToken(); throw new Error("unauthorized");
+      }
       if (j && (j.error === "subscription" || j.error === "expired" || j.error === "suspended")) {
         LOCK = { reason: j.error, school: j.school || SCHOOL };
         clearToken(); throw new Error("locked");
@@ -4420,7 +4426,13 @@
     return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        if (j && j.error === "unauthorized") { clearToken(); go("#/login"); }
+        if (j && j.error === "unauthorized") {
+          if (!payload.__retry && TOKEN) {
+            payload.__retry = 1;
+            return new Promise(function (res) { setTimeout(res, 900); }).then(function () { return apiPost(payload); });
+          }
+          clearToken(); go("#/login");
+        }
         if (j && (j.error === "subscription" || j.error === "expired" || j.error === "suspended")) {
           LOCK = { reason: j.error, school: j.school || SCHOOL }; clearToken(); render();
         }
@@ -4455,7 +4467,8 @@
     var host = document.getElementById("gsiErr");
     if (res && res.ok && res.result) {
       var u = res.result;
-      if (u.token) { TOKEN = u.token; writeStore("igs.token", TOKEN); }
+      if (!u.token) { if (host) host.textContent = L("Google sign-in did not return a session. Try again.", "الدخول بجوجل مرجعش جلسة. جرب تاني."); return; }
+      TOKEN = u.token; writeStore("igs.token", TOKEN);
       session = { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr } };
       signIn(session);
       return;
@@ -5172,6 +5185,11 @@
       return;
     }
     if (a === "purge-samples") { purgeSamples(); return; }
+    if (a === "pw-eye") {
+      var pwf = document.querySelector('input[name=password]');
+      if (pwf) { var show = pwf.type === "password"; pwf.type = show ? "text" : "password"; el.classList.toggle("is-on", show); }
+      return;
+    }
     if (el.hasAttribute("data-kid-add")) {
       var ka = el.getAttribute("data-kid-add");
       ui.userKids = (ui.userKids || []);
