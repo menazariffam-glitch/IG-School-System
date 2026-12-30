@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.48";
+  var APP_VERSION = "v0.49";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -506,7 +506,7 @@
       '<button class="lang-btn" data-action="lang">' + (lang === "ar" ? "EN" : "ع") + "</button>" +
       "</header>" +
       (session && session.role === "parent" && kidOptions().length > 1
-        ? (route().path === "home"
+        ? ((ui.renderPath || route().path) === "home"
           ? '<div class="kid-bar"><label for="kidSwitch">' + L("Child", "الابن") + '</label><select id="kidSwitch" class="select kid-select" data-kid-switch>' +
             kidOptions().map(function (k) {
               var st0 = studentById(k);
@@ -4993,6 +4993,7 @@
   }
   function renderInner() {
     var r = route();
+    ui.renderPath = r.path;
     if (r.path !== "scan") scanStop();
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
