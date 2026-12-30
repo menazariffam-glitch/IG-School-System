@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.38";
+  var APP_VERSION = "v0.39";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -639,7 +639,7 @@
     else { D.students.forEach(function (s) { rate += attendanceStats(s.id).rate; }); rate = Math.round(rate / D.students.length); }
 
     var stats = isOwn
-      ? statCard("attendance", t("attendanceRate"), attendanceStats(session.personId).rate + "%", "students")
+      ? statCard("attendance", t("attendanceRate"), attendanceStats(session.personId).rate + "%", "#/attendance")
       : statCard("users", t("studentsCount"), String(active.length), "#/students") +
         statCard("badge", t("staffCount"), String(D.staff.length), "#/staff") +
         statCard("grid", t("classesCount"), String(D.classes.length), "#/classes") +
@@ -5424,7 +5424,7 @@
     if (el.hasAttribute("data-demo")) {
       var u = el.getAttribute("data-demo");
       var acc = D.accounts.filter(function (x) { return x.username === u; })[0];
-      if (acc) signIn(acc);
+      if (acc) { acc = JSON.parse(JSON.stringify(acc)); acc.demo = true; signIn(acc); }
       return;
     }
     if (el.hasAttribute("data-tab")) { ui.tab = el.getAttribute("data-tab"); render(); return; }
@@ -6234,7 +6234,7 @@
       try { var st = readStore("igs.session"); if (st) session = JSON.parse(st); } catch (e) {}
       normSession();
     }
-    if (session && API_URL && !TOKEN) session = null;
+    if (session && API_URL && !TOKEN && !session.demo) session = null;
     if (qapply === "1" && !session) {
       ui.publicApply = 1;
       try { history.replaceState(null, "", location.pathname + location.search + "#/apply"); } catch (e) { location.hash = "#/apply"; }
