@@ -4,7 +4,7 @@
   var D = window.SCHOOL_DATA;
   var app = document.getElementById("app");
   var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-  var APP_VERSION = "v0.52";
+  var APP_VERSION = "v0.54";
   var TOKEN = "";
   var SCHOOL_CODE = "";   // subscription code entered once per device
   var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -499,9 +499,16 @@
     if (LIVE && (D.students || []).length > 1) (D.students || []).forEach(function (st) { add(st.id); });
     return out;
   }
+  function userStrip() {
+    if (!session || !session.name) return "";
+    var nmv = nm(session.name) || String(session.username || "");
+    return '<div class="user-strip">' +
+      '<span class="us-name">' + esc(nmv) + "</span>" +
+      '<span class="us-role">' + esc(t(session.role)) + "</span></div>";
+  }
   function shell(inner) {
     var r = route();
-    return '<header class="appbar">' +
+    return userStrip() + '<header class="appbar">' +
       '<button class="icon-btn" data-action="open-drawer" aria-label="menu">' + icon("menu") + "</button>" +
       '<div class="appbar-title"><strong>' + currentTitle(r) + "</strong>" +
       '<span class="muted small">' + t("appName") + " · " + L(D.school.shortEn, D.school.shortAr) + ' · <span class="ver">' + APP_VERSION + "</span></span></div>" +
@@ -4676,13 +4683,21 @@
       apiGet().then(function (snap) {
         window.__SNAP = snap;
         D = window.SCHOOL_DATA = hydrate(snap);
-        if (session && session.role === "parent") {
+        if (session && (session.role === "parent" || session.role === "student")) {
           var me = (D.accounts || []).filter(function (a) { return String(a.username) === String(session.username); })[0];
           var live = me ? String(me.personId || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean) : [];
-          if (live.length && live.join(",") !== (session.kids || []).join(",")) {
-            session.kids = live;
-            if (live.indexOf(String(session.personId)) < 0) session.personId = live[0];
-            try { writeStore("igs.session", JSON.stringify(session)); } catch (e1) {}
+          var known = (D.students || []).map(function (s2) { return String(s2.id); });
+          if (live.length && known.length) live = live.filter(function (id) { return known.indexOf(id) >= 0; });
+          if (!live.length && known.length) live = known.slice();
+          if (live.length) {
+            var keep = (session.kids || []).map(String).filter(function (id) { return live.indexOf(id) >= 0; });
+            live.forEach(function (id) { if (keep.indexOf(id) < 0) keep.push(id); });
+            var cur = String(session.personId || "");
+            if (keep.join(",") !== (session.kids || []).join(",") || keep.indexOf(cur) < 0) {
+              session.kids = keep;
+              if (keep.indexOf(cur) < 0) session.personId = keep[0] || cur;
+              try { writeStore("igs.session", JSON.stringify(session)); } catch (e1) {}
+            }
           }
         }
         DB = { v: 1, attendance: {}, timetable: {}, marks: {},
@@ -5686,26 +5701,44 @@
     if (!f) return;
     e.preventDefault();
     if (API_URL) {
-      liveLogin(String(f.username.value || "").trim(), String(f.password.value || "").trim()).then(function (res) {
-        if (res && res.ok && res.result) {
-          var u = res.result;
-          if (u.token) { TOKEN = u.token; writeStore("igs.token", TOKEN); }
-          session = { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr } };
-          signIn(session);
-        } else {
-          var e1 = document.getElementById("loginErr");
+      var un = String(f.username.value || "").trim(), pw = String(f.password.value || "").trim();
+      var sb = f.querySelector('button[type="submit"]');
+      var tries = 0;
+      function setLoginMsg(m) { var el0 = document.getElementById("loginErr"); if (el0) el0.textContent = m; }
+      function busy(m) { if (sb) { sb.disabled = false; sb.textContent = L("Sign in", "دخول"); } setLoginMsg(m); }
+      function attempt() {
+        tries++;
+        if (tries > 1) { if (sb) { sb.disabled = true; sb.textContent = L("Trying again...", "بنجرب تاني..."); } }
+        liveLogin(un, pw).then(function (res) {
+          if (res && res.ok && res.result) {
+            var u = res.result;
+            if (u.token) { TOKEN = u.token; writeStore("igs.token", TOKEN); }
+            session = { id: u.id, username: u.username, role: u.role, personId: u.personId, name: { en: u.nameEn, ar: u.nameAr } };
+            signIn(session);
+            return;
+          }
           var er = res && res.error;
+          if (!er) {
+            if (tries < 3) { setTimeout(attempt, 2500); return; }
+            busy(L("The school server is busy right now. Please try again in a moment.", "سيرفر المدرسة مشغول دلوقتي. جرّب تاني بعد لحظات."));
+            return;
+          }
           if (er === "activation") {
             SCHOOL_CODE = ""; LOCK = null;
             try { localStorage.removeItem("igs.code"); } catch (e2) {}
             render(); return;
           }
-          if (e1) e1.textContent = (er === "expired") ? L("The school subscription has expired.", "اشتراك المدرسة خلص.")
+          busy((er === "expired") ? L("The school subscription has expired.", "اشتراك المدرسة خلص.")
             : (er === "suspended") ? L("The school subscription is suspended.", "اشتراك المدرسة موقوف.")
             : (er === "activation") ? L("The school code is not valid.", "كود المدرسة غلط.")
-            : L("Wrong username or password", "اسم المستخدم أو كلمة السر غلط");
-        }
-      });
+            : L("Wrong username or password", "اسم المستخدم أو كلمة السر غلط"));
+        }).catch(function () {
+          if (tries < 3) { setTimeout(attempt, 2500); return; }
+          busy(L("The school server is busy right now. Please try again in a moment.", "سيرفر المدرسة مشغول دلوقتي. جرّب تاني بعد لحظات."));
+        });
+      }
+      if (sb) { sb.disabled = true; sb.textContent = L("Signing in...", "بيدخل..."); }
+      attempt();
       return;
     }
     var acc = accountByLogin(String(f.username.value || "").trim(), String(f.password.value || "").trim());
