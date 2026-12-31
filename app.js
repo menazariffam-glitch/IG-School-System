@@ -4,7 +4,7 @@
 var D = window.SCHOOL_DATA;
 var app = document.getElementById("app");
 var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-var APP_VERSION = "v0.62";
+var APP_VERSION = "v0.63";
 var TOKEN = "";
 var SCHOOL_CODE = "";   // subscription code entered once per device
 var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -4366,10 +4366,18 @@ return '<div class="page">' +
 }
 /* ---------- server (Google Sheet via Apps Script) ---------- */
 function apiGet(noRetry) {
-return fetch(API_URL + "?t=" + Date.now() + "&token=" + encodeURIComponent(TOKEN)).then(function (r) { return r.json(); }).then(function (j) {
+return fetch(API_URL + "?t=" + Date.now() + "&token=" + encodeURIComponent(TOKEN)).then(function (r) {
+return r.text().then(function (tx) { return { status: r.status, tx: tx }; });
+}, function (eNet) {
+var e0 = new Error("net"); e0.why = "net"; e0.detail = String((eNet && eNet.message) || eNet || "").slice(0, 120); throw e0;
+}).then(function (res) {
+var j = null;
+try { j = JSON.parse(res.tx); } catch (eJ) {
+var e1 = new Error("server"); e1.why = "html"; e1.detail = "HTTP " + res.status + " " + String(res.tx || "").replace(/\s+/g, " ").slice(0, 100); throw e1;
+}
 if (j && j.error === "unauthorized") {
 if (!noRetry && TOKEN) {
-return new Promise(function (res) { setTimeout(res, 900); }).then(function () { return apiGet(true); });
+return new Promise(function (res2) { setTimeout(res2, 900); }).then(function () { return apiGet(true); });
 }
 clearToken(); throw new Error("unauthorized");
 }
@@ -4377,7 +4385,7 @@ if (j && (j.error === "subscription" || j.error === "expired" || j.error === "su
 LOCK = { reason: j.error, school: j.school || SCHOOL };
 clearToken(); throw new Error("locked");
 }
-if (!j || !j.ok) throw new Error("bad snapshot");
+if (!j || !j.ok) { var e2 = new Error("server"); e2.why = "bad"; e2.detail = "HTTP " + res.status + " " + String((j && j.error) || ""); throw e2; }
 if (j.school) SCHOOL = j.school;
 return j.data;
 });
@@ -4631,12 +4639,49 @@ plans: (D.plans || []).slice(),
 messages: (D.messages || []).slice() };
 LIVE = true;
 }
+var liveTimer = null;
+var liveTries = 0;
+function lastSnapAt() {
+try {
+var raw = readStore("igs.snap");
+if (!raw) return "";
+var box = JSON.parse(raw);
+if (!box || !box.at) return "";
+var d0 = new Date(box.at);
+if (isNaN(d0.getTime())) return "";
+var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+return pad(d0.getDate()) + "/" + pad(d0.getMonth() + 1) + " " + pad(d0.getHours()) + ":" + pad(d0.getMinutes());
+} catch (e) { return ""; }
+}
+function hideLiveNotice() {
+var b = document.getElementById("liveBanner");
+if (b && b.parentNode) b.parentNode.removeChild(b);
+}
+function liveNotice(err) {
+var d = document.getElementById("liveBanner");
+if (!d) {
+d = document.createElement("div");
+d.id = "liveBanner";
+d.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:9999;background:#b91c1c;color:#fff;font:600 13px/1.45 system-ui,sans-serif;padding:10px 14px;text-align:center;cursor:pointer";
+d.onclick = function () { hideLiveNotice(); loadLive(); };
+document.body.appendChild(d);
+}
+LOADERR = true;
+var why = err && err.message === "net" ? L("no internet", "مفيش نت") : L("the server answered with an error", "السيرفر رد بخطأ");
+var when = lastSnapAt();
+d.textContent = LIVE
+? L("Can't refresh school data now (" + why + "). This is the copy saved on the device" + (when ? " from " + when : "") + ". Retrying automatically - tap to retry now.",
+"مش قادرين نحدّث بيانات المدرسة دلوقتي (" + why + "). اللي شايفه نسخة محفوظة على الجهاز" + (when ? " من " + when : "") + ". بنحاول تلقائي - اضغط للمحاولة دلوقتي.")
+: L("Can't reach the school server now (" + why + "). What you see is temporary demo data. Retrying automatically - tap to retry now.",
+"مش قادرين نوصل لسيرفر المدرسة دلوقتي (" + why + "). اللي شايفه بيانات مؤقتة. بنحاول تلقائي - اضغط للمحاولة دلوقتي.");
+}
 function loadLive() {
 if (!API_URL) return;
 if (!TOKEN) return;
-var attempt = 0;
+if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; }
+liveTries = 0;
 function go() {
-attempt++;
+liveTries++;
 apiGet().then(function (snap) {
 applySnap(snap);
 saveSnap(snap);
@@ -4657,26 +4702,25 @@ try { writeStore("igs.session", JSON.stringify(session)); } catch (e1) {}
 }
 }
 }
+LOADERR = false;
+hideLiveNotice();
 render();
-var b = document.getElementById("liveBanner");
-if (b) b.parentNode.removeChild(b);
 }).catch(function (err) {
-if (err && err.message === "unauthorized") { render(); return; }
-if (attempt < 2) { setTimeout(go, 1500); return; }
-liveError();
+var m = err && err.message;
+if (m === "unauthorized" || m === "locked") { hideLiveNotice(); render(); return; }
+var wait = liveTries <= 1 ? 2000 : liveTries === 2 ? 5000 : liveTries === 3 ? 10000 : liveTries < 8 ? 30000 : 60000;
+if (liveTries >= 3) liveNotice(err);
+liveTimer = setTimeout(go, wait);
 });
 }
 go();
 }
-function liveError() {
-if (document.getElementById("liveBanner")) return;
-var d = document.createElement("div");
-d.id = "liveBanner";
-d.textContent = L("Can't reach the school server - showing demo data. Tap here to retry.", "مش قادر يوصل لسيرفر المدرسة - بتشوف بيانات تجريبية. اضغط هنا للمحاولة تاني.");
-d.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:9999;background:#b91c1c;color:#fff;font:600 13px/1.45 system-ui,sans-serif;padding:10px 14px;text-align:center;cursor:pointer";
-d.onclick = function () { d.parentNode.removeChild(d); loadLive(); };
-document.body.appendChild(d);
-}
+document.addEventListener("visibilitychange", function () {
+if (document.hidden) return;
+if (!API_URL || !TOKEN) return;
+if (document.getElementById("liveBanner") || !LIVE) loadLive();
+});
+window.addEventListener("online", function () { if (API_URL && TOKEN) loadLive(); });
 /* ---------- stage-1 local store (browser only) ---------- */
 var STORE_KEY = "igs.store.v1";
 var DB = (function () {
@@ -5031,7 +5075,7 @@ mountGoogle();
 return;
 }
 if (isPupilRole() && !session.demo && !studentById(session.personId)) {
-var gateOpen = API_URL && TOKEN && !LIVE && !LOADERR && (!GATE_T0 || Date.now() - GATE_T0 < 8000);
+var gateOpen = API_URL && TOKEN && !LIVE && (LOADERR || !GATE_T0 || Date.now() - GATE_T0 < 8000);
 if (gateOpen) {
 if (!GATE_T0) {
 GATE_T0 = Date.now();
@@ -5458,6 +5502,7 @@ toast(next === "active" ? L("Account activated.", "الحساب اتفعّل.") 
 });
 return;
 }
+if (a === "retry-live") { LOADERR = false; hideLiveNotice(); loadLive(); render(); return; }
 if (a === "change-code") { SCHOOL_CODE = ""; LOCK = null; try { localStorage.removeItem("igs.code"); } catch (e) {} render(); return; }
 if (el.hasAttribute("data-owner")) {
 var act = el.getAttribute("data-owner"), oid = el.getAttribute("data-id");
