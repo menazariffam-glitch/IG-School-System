@@ -4,7 +4,7 @@
 var D = window.SCHOOL_DATA;
 var app = document.getElementById("app");
 var API_URL = "https://script.google.com/macros/s/AKfycbzOzBYLjBLq6HnSvYUT5GLvy-UseoWKawJvSeJefHV9LoWbE9X00uliLCX0jtG-28vp/exec";
-var APP_VERSION = "v0.63";
+var APP_VERSION = "v0.64";
 var TOKEN = "";
 var SCHOOL_CODE = "";   // subscription code entered once per device
 var SCHOOL = null;      // {id,nameEn,nameAr,expiry,status,contact}
@@ -4375,11 +4375,13 @@ var j = null;
 try { j = JSON.parse(res.tx); } catch (eJ) {
 var e1 = new Error("server"); e1.why = "html"; e1.detail = "HTTP " + res.status + " " + String(res.tx || "").replace(/\s+/g, " ").slice(0, 100); throw e1;
 }
-if (j && j.error === "unauthorized") {
-if (!noRetry && TOKEN) {
+if (j && (j.error === "unauthorized" || j.error === "session expired")) {
+if (j.error === "unauthorized" && !noRetry && TOKEN) {
 return new Promise(function (res2) { setTimeout(res2, 900); }).then(function () { return apiGet(true); });
 }
-clearToken(); throw new Error("unauthorized");
+var wasExpired = (j.error === "session expired");
+clearToken();
+var eU = new Error("unauthorized"); eU.expired = wasExpired; throw eU;
 }
 if (j && (j.error === "subscription" || j.error === "expired" || j.error === "suspended")) {
 LOCK = { reason: j.error, school: j.school || SCHOOL };
@@ -4405,12 +4407,13 @@ payload.token = TOKEN;
 return fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) })
 .then(function (r) { return r.json(); })
 .then(function (j) {
-if (j && j.error === "unauthorized") {
-if (!payload.__retry && TOKEN) {
+if (j && (j.error === "unauthorized" || j.error === "session expired")) {
+if (j.error === "unauthorized" && !payload.__retry && TOKEN) {
 payload.__retry = 1;
 return new Promise(function (res) { setTimeout(res, 900); }).then(function () { return apiPost(payload); });
 }
-clearToken(); go("#/login");
+var exp2 = (j.error === "session expired");
+clearToken(); go("#/login"); if (exp2) sessionNote();
 }
 if (j && (j.error === "subscription" || j.error === "expired" || j.error === "suspended")) {
 LOCK = { reason: j.error, school: j.school || SCHOOL }; clearToken(); render();
@@ -4653,6 +4656,12 @@ var pad = function (n) { return (n < 10 ? "0" : "") + n; };
 return pad(d0.getDate()) + "/" + pad(d0.getMonth() + 1) + " " + pad(d0.getHours()) + ":" + pad(d0.getMinutes());
 } catch (e) { return ""; }
 }
+function sessionNote() {
+setTimeout(function () {
+var el = document.getElementById("loginErr");
+if (el) el.textContent = L("Your session ended. Sign in again.", "الجلسة خلصت. ادخل تاني.");
+}, 60);
+}
 function hideLiveNotice() {
 var b = document.getElementById("liveBanner");
 if (b && b.parentNode) b.parentNode.removeChild(b);
@@ -4707,7 +4716,7 @@ hideLiveNotice();
 render();
 }).catch(function (err) {
 var m = err && err.message;
-if (m === "unauthorized" || m === "locked") { hideLiveNotice(); render(); return; }
+if (m === "unauthorized" || m === "locked") { hideLiveNotice(); render(); if (err && err.expired) sessionNote(); return; }
 var wait = liveTries <= 1 ? 2000 : liveTries === 2 ? 5000 : liveTries === 3 ? 10000 : liveTries < 8 ? 30000 : 60000;
 if (liveTries >= 3) liveNotice(err);
 liveTimer = setTimeout(go, wait);
